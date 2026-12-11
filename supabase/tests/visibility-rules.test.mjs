@@ -1,0 +1,165 @@
+// Checks the Phase 1 visibility rules against an in-memory Postgres.
+// Builds a sample referral tree (Super Admin > Coach > Associates > NU/PU, 4 levels deep)
+// and confirms each role sees and changes only what it should.
+// Run with: npm run test:db
+
+import { PGlite } from '@electric-sql/pglite'
+import { readFileSync } from 'node:fs'
+
+const dir = process.argv[2] ?? new URL("../migrations", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")
+const db = new PGlite()
+
+// --- Minimal stand-in for Supabase's auth schema and roles ---
+await db.exec(`
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+  create schema auth;
+  create table auth.users (id uuid primary key);
+  create function auth.uid() returns uuid language sql stable as
+    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  grant usage on schema auth, public to anon, authenticated, service_role;
+  grant execute on function auth.uid() to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+  -- an old loose dashboard rule, to prove the migration removes it
+  create table public.profiles (id uuid primary key references auth.users(id), full_name text, role text);
+  alter table public.profiles enable row level security;
+  create policy "old open rule" on public.profiles for select using (true);
+`)
+
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql']) {
+  await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
+}
+// run twice to prove re-runnable
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql']) {
+  await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
+}
+
+const ids = {}
+let n = 1
+const people = [
+  ['admin', 'super_admin', null, '9000000001'],
+  ['coach', 'coach', 'admin', '9000000002'],
+  ['s1', 'associate', 'coach', '9000000003'],
+  ['x', 'associate', 's1', '9000000004'],
+  ['y', 'associate', 'x', '9000000005'],
+  ['z', 'nu', 'y', '9000000006'],
+  ['n0', 'nu', 'coach', '9000000007'],
+  ['p1', 'pu', 's1', '9000000008'],
+  ['coach2', 'coach', 'admin', '9000000009'],
+  ['n2', 'nu', 'coach2', '9000000010'],
+]
+for (const [name] of people) ids[name] = `00000000-0000-0000-0000-${String(n++).padStart(12, '0')}`
+for (const [name, role, ref, mobile] of people) {
+  await db.query('insert into auth.users(id) values ($1)', [ids[name]])
+  await db.query(
+    'insert into public.profiles(id, full_name, role, referred_by_id, mobile) values ($1,$2,$3,$4,$5)',
+    [ids[name], name, role, ref ? ids[ref] : null, mobile],
+  )
+}
+
+async function as(who, sql, params = []) {
+  await db.exec('reset role')
+  await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [who ? ids[who] : ''])
+  await db.exec(who ? 'set role authenticated' : 'set role anon')
+  try {
+    return (await db.query(sql, params)).rows
+  } finally {
+    await db.exec('reset role')
+  }
+}
+const nameOf = Object.fromEntries(Object.entries(ids).map(([k, v]) => [v, k]))
+let failures = 0
+function check(label, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected)
+  if (!ok) failures++
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok ? '' : `\n      got      ${JSON.stringify(actual)}\n      expected ${JSON.stringify(expected)}`}`)
+}
+async function fails(label, who, sql, params) {
+  try {
+    await as(who, sql, params)
+    failures++
+    console.log(`FAIL  ${label} (was allowed)`)
+  } catch (e) {
+    console.log(`PASS  ${label} -> blocked: ${e.message}`)
+  }
+}
+const visible = async (who) =>
+  (await as(who, 'select id from public.profiles')).map((r) => nameOf[r.id]).sort()
+
+check('Super Admin sees everyone', (await visible('admin')).length, 10)
+check('Coach sees 3 levels (not z at level 4, not other coach tree)', await visible('coach'), ['coach', 'n0', 'p1', 's1', 'x', 'y'])
+check('Associate sees only direct NU/PU', await visible('s1'), ['p1', 's1'])
+check('NU sees only self', await visible('n0'), ['n0'])
+check('Logged-out sees nothing', await visible(null).catch(() => []), [])
+check('Coach Direct vs Team depths',
+  (await as('coach', 'select id, depth from public.my_downline() order by depth')).map((r) => [nameOf[r.id], r.depth]),
+  [['n0', 1], ['s1', 1], ['x', 2], ['p1', 2], ['y', 3]])
+check('NU "Referred by" badge', (await as('n0', 'select full_name, role from public.my_referrer()')), [{ full_name: 'coach', role: 'coach' }])
+
+// References
+await as('s1', `insert into public.prospects(full_name, mobile, acquisition_method, business_interest) values ('Lead A', '+91 98765 43210', 'Afresh Party', 'Maybe')`)
+await as('y', `insert into public.prospects(full_name, mobile, acquisition_method, business_interest) values ('Lead B', '9876500000', 'Wellness Camp', 'Yes')`)
+await as('coach2', `insert into public.prospects(full_name, mobile, acquisition_method, business_interest) values ('Lead C', '9876511111', 'Walk-In', 'No')`)
+const leads = async (who) => (await as(who, 'select full_name from public.prospects order by 1')).map((r) => r.full_name)
+check('Coach sees References from 3-level tree', await leads('coach'), ['Lead A', 'Lead B'])
+check('Associate sees own References', await leads('s1'), ['Lead A'])
+check('Other coach sees only own', await leads('coach2'), ['Lead C'])
+check('NU sees no References', await leads('n0'), [])
+await fails('Duplicate mobile (different format) rejected', 'coach2',
+  `insert into public.prospects(full_name, mobile, acquisition_method, business_interest) values ('Dup', '09876543210', 'Invitation', 'No')`)
+check('Duplicate message names first logger',
+  await as('coach2', `select record_type, registered_by_name, registered_by_role from public.check_mobile('98765 43210')`),
+  [{ record_type: 'reference', registered_by_name: 's1', registered_by_role: 'associate' }])
+check('Existing member mobile detected',
+  await as('s1', `select record_type, full_name, registered_by_name from public.check_mobile('9000000010')`),
+  [{ record_type: 'member', full_name: 'n2', registered_by_name: 'coach2' }])
+check('New number returns nothing', await as('s1', `select * from public.check_mobile('9111111111')`), [])
+await fails('NU cannot check numbers', 'n0', `select * from public.check_mobile('9111111111')`)
+await fails('NU cannot log a Reference', 'n0',
+  `insert into public.prospects(full_name, mobile, acquisition_method, business_interest) values ('X', '9222222222', 'Invitation', 'No')`)
+await fails('Associate cannot log a Reference as someone else', 's1',
+  `insert into public.prospects(full_name, mobile, acquisition_method, business_interest, logged_by_id) values ('X', '9222222222', 'Invitation', 'No', $1)`, [ids.coach])
+
+// Follow-ups
+const [leadA] = await as('admin', `select id from public.prospects where full_name = 'Lead A'`)
+await as('coach', `insert into public.follow_ups(prospect_id, note, status_after, next_follow_up_date) values ($1, 'Called, coming Saturday', 'Trial Scheduled', '2026-12-14')`, [leadA.id])
+check('Follow-up moves status and date',
+  (await as('s1', 'select status, next_follow_up_date::text d from public.prospects where id = $1', [leadA.id])),
+  [{ status: 'Trial Scheduled', d: '2026-12-14' }])
+check('Associate sees coach note on own lead', (await as('s1', 'select note from public.follow_ups')).length, 1)
+check('Other coach sees no notes', (await as('coach2', 'select note from public.follow_ups')).length, 0)
+await fails('Other coach cannot add note to lead they cannot see', 'coach2',
+  `insert into public.follow_ups(prospect_id, note) values ($1, 'hi')`, [leadA.id])
+check('Other coach update of hidden lead changes nothing',
+  (await as('coach2', `update public.prospects set status = 'Not Interested' where id = $1 returning id`, [leadA.id])).length, 0)
+await fails('Associate cannot reassign own lead', 's1',
+  `update public.prospects set logged_by_id = $1 where id = $2`, [ids.coach, leadA.id])
+
+// Promotions
+await fails('NU cannot change own role', 'n0', `update public.profiles set role = 'coach' where id = $1`, [ids.n0])
+check('NU can edit own profession',
+  (await as('n0', `update public.profiles set profession = 'Student' where id = $1 returning profession`, [ids.n0])), [{ profession: 'Student' }])
+await fails('Associate cannot request promotions', 's1',
+  `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'pu', 'associate')`, [ids.p1])
+await fails('Coach cannot request for level-2 person', 'coach',
+  `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'associate', 'coach')`, [ids.x])
+await fails('Invalid path NU -> Coach blocked', 'coach',
+  `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'nu', 'coach')`, [ids.n0])
+await fails('Wrong current role blocked', 'coach',
+  `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'pu', 'associate')`, [ids.n0])
+const [req] = await as('coach', `insert into public.role_change_requests(profile_id, from_role, to_role, reason) values ($1, 'nu', 'pu', 'Finished trial') returning id`, [ids.n0])
+check('Coach request created', Boolean(req?.id), true)
+await fails('Second open request blocked', 'coach',
+  `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'nu', 'associate')`, [ids.n0])
+check('Coach cannot approve own request (no rows changed)',
+  (await as('coach', `update public.role_change_requests set status = 'approved' where id = $1 returning id`, [req.id])).length, 0)
+await as('admin', `update public.role_change_requests set status = 'approved' where id = $1`, [req.id])
+check('Approval changes the role', (await as('admin', 'select role from public.profiles where id = $1', [ids.n0])), [{ role: 'pu' }])
+check('Role history records who and which request',
+  (await as('n0', `select from_role, to_role, changed_by_id = $1 by_admin, request_id = $2 linked from public.role_history where from_role is not null`, [ids.admin, req.id])),
+  [{ from_role: 'nu', to_role: 'pu', by_admin: true, linked: true }])
+await fails('Decided request cannot be changed again', 'admin',
+  `update public.role_change_requests set status = 'rejected' where id = $1`, [req.id])
+
+console.log(failures ? `\n${failures} FAILED` : '\nAll checks passed')
+process.exit(failures ? 1 : 0)

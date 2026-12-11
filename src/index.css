@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --color-pine-950: #0c241c;
+  --color-pine-900: #14352a;
+  --color-pine-800: #1c4d38;
+  --color-pine-700: #1f6b45;
+  --color-pine-600: #2f8a58;
+  --color-pine-100: #e4f2ea;
+  --color-pine-50: #f3f8f4;
+  --color-sand-50: #f6f3ec;
+  --color-sand-100: #ebe4d6;
+  --color-gold-100: #f8efd8;
+  --color-gold-700: #7c5414;
+  --color-ink: #17241d;
+  --color-muted: #5e7066;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-sand-50);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .field {
+    @apply w-full rounded-xl border border-pine-950/15 bg-white px-3.5 py-2.5 text-sm text-ink shadow-sm outline-none transition placeholder:text-muted/70 focus:border-pine-700 focus:ring-4 focus:ring-pine-700/15 disabled:cursor-not-allowed disabled:bg-sand-100;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-pine-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-pine-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-700 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-pine-950/15 bg-white px-3.5 py-2 text-sm font-semibold text-pine-900 shadow-sm transition hover:bg-pine-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine-700 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+}
