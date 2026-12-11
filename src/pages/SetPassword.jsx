@@ -31,6 +31,8 @@ export default function SetPassword() {
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const inviteError = linkError()
+  // Reset links (from "Forgot password?") carry ?reset=1; invite links don't.
+  const isReset = new URLSearchParams(window.location.search).get('reset') === '1'
 
   useEffect(() => {
     document.title = 'Set password · H&H NutriPulse'
@@ -41,16 +43,21 @@ export default function SetPassword() {
   if (!user || inviteError) {
     return (
       <AuthShell
-        eyebrow="Invitation"
+        eyebrow={isReset ? 'Reset password' : 'Invitation'}
         title="This link is no longer valid."
         subtitle={
           inviteError ||
-          'Ask a Super Admin to send a new NutriPulse invite. Invite links expire and can only be used once.'
+          'Links expire and can only be used once. Request a new reset link below, or ask a Super Admin to send a new invite.'
         }
       >
-        <Link to="/login" className="btn-primary">
-          Back to sign in
-        </Link>
+        <div className="space-y-3">
+          <Link to="/forgot-password" className="btn-primary w-full">
+            Send a new reset link
+          </Link>
+          <Link to="/login" className="btn-secondary w-full">
+            Back to sign in
+          </Link>
+        </div>
       </AuthShell>
     )
   }
@@ -77,9 +84,13 @@ export default function SetPassword() {
 
   return (
     <AuthShell
-      eyebrow="Activate account"
-      title="Choose your password."
-      subtitle="This invitation signs you in once. Set a password, then NutriPulse opens your dashboard."
+      eyebrow={isReset ? 'Reset password' : 'Activate account'}
+      title={isReset ? 'Choose a new password.' : 'Choose your password.'}
+      subtitle={
+        isReset
+          ? 'Set a new password, then NutriPulse opens your dashboard.'
+          : 'This invitation signs you in once. Set a password, then NutriPulse opens your dashboard.'
+      }
     >
       <form className="space-y-5" onSubmit={handleSubmit} noValidate>
         {formError ? <Alert>{formError}</Alert> : null}

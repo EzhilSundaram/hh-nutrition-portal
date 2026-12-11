@@ -107,6 +107,25 @@ select * from public.check_mobile('9876543210');
 
 Switch back to **postgres** when finished.
 
+## Step 5 — Forgot password
+
+One-time setup in Supabase, so reset links are allowed to open the app:
+**Authentication → URL Configuration → Redirect URLs → Add URL**, and add both:
+
+- `http://localhost:5173/set-password` (testing on your computer)
+- `https://app.hhnutritioncenter.in/set-password` (the live site)
+
+Then test:
+
+- [ ] On the login page, click **Forgot password?**, enter a test user's email, and click **Send reset link**
+- [ ] The email arrives. Its link opens **Choose a new password**
+- [ ] After saving, you land on the dashboard and can sign in with the new password
+- [ ] Opening the same link a second time shows "This link is no longer valid"
+
+Note: Supabase's built-in email sender only delivers to members of your Supabase team, and
+only a few emails per hour. If the email never arrives, that limit is the likely reason.
+We'll connect a proper email sender before going live.
+
 ## Cleaning up
 
 Test users can stay; they are useful in Phase 2. To remove one, first delete any References

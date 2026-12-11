@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { LoaderCircle } from 'lucide-react'
 import AuthShell from '../components/AuthShell'
 import FullScreenLoader from '../components/FullScreenLoader'
@@ -99,6 +99,15 @@ export default function Login() {
           onChange={update('password')}
           error={errors.password}
         />
+
+        <div className="-mt-2 text-right">
+          <Link
+            to="/forgot-password"
+            className="text-sm font-medium text-pine-700 underline-offset-4 hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
 
         <button type="submit" className="btn-primary w-full" disabled={submitting}>
           {submitting ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : null}
