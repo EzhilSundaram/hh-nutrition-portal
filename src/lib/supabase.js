@@ -1,11 +1,15 @@
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+// Browsers reach Supabase through our own domain (/supabase) instead of
+// *.supabase.co, because some Indian internet providers block that address.
+// vercel.json (live site) and vite.config.js (local) forward /supabase to the
+// real project.
+const supabaseUrl = `${window.location.origin}/supabase`
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-if (!supabaseUrl || !supabaseAnonKey) {
+if (!supabaseAnonKey) {
   throw new Error(
-    'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY. Copy .env.example to .env.local and add your Supabase project keys.',
+    'Missing VITE_SUPABASE_ANON_KEY. Copy .env.example to .env.local and add your Supabase project keys.',
   )
 }
 
