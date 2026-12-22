@@ -129,17 +129,11 @@ Invites are sent from your own address through the SMTP settings under
 **Authentication → Emails → SMTP Settings**. Supabase's built-in sender (used when SMTP is off)
 only mails your Supabase team members, a few per hour.
 
-## Turn on Tamil voice filling
+## Tamil voice filling
 
-The New User form can be filled by speaking Tamil. The browser turns speech into text, and
-Claude (an AI service by Anthropic, paid per use) turns the text into English form values.
+The New User form can be filled by speaking Tamil. It is free and needs no setup: the browser
+turns speech into text, and the portal's own rules fill the boxes. Test it on a coach's own
+phone, in Chrome, and allow the microphone when asked.
 
-1. Sign in at https://platform.claude.com (a separate account from claude.ai) and add a small
-   amount of credit under **Billing**. Set a monthly spend limit there too.
-2. Under **API Keys**, create a key named "NutriPulse" and copy it.
-3. In Vercel, open the project's **Settings → Environment Variables** and add
-   `ANTHROPIC_API_KEY` with that key, for **Production**. Never add `VITE_` to the name,
-   and never paste the key into chat.
-4. **Deployments → ⋯ → Redeploy.**
-
-Test on a coach's own phone, in Chrome, and allow the microphone when asked.
+When a word is often misheard, add what was heard to the lists at the top of
+`src/lib/tamil-form.js` (names are in `src/lib/tamil-text.js`), with a test beside it.

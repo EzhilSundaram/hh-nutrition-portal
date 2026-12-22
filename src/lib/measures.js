@@ -1,4 +1,4 @@
-// Shared by the New User screens and the /api/voice-form service.
+// Shared by the New User screens and the Tamil voice filling.
 // Must match the allowed values in supabase/migrations/0005_new_users_and_body_history.sql
 export const PROGRAMS = ['3 Days Trial', '9 Days Trial', '1 Month UMS']
 

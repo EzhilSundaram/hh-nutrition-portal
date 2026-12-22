@@ -34,7 +34,7 @@ const READING_LABELS = Object.fromEntries(ENTERED_MEASURES.map((m) => [m.key, `$
 
 const hasErrors = (errors) => Object.values(errors).some(Boolean)
 
-function Buttons({ saving, disabled = saving, label, busyLabel, onClose, danger = false, onClick }) {
+function Buttons({ saving, label, busyLabel, onClose, danger = false, onClick }) {
   return (
     <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
       <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>
@@ -44,7 +44,7 @@ function Buttons({ saving, disabled = saving, label, busyLabel, onClose, danger 
         type={onClick ? 'button' : 'submit'}
         className={`${danger ? 'btn-danger' : 'btn-primary'} sm:min-w-36`}
         onClick={onClick}
-        disabled={disabled}
+        disabled={saving}
       >
         {saving ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : null}
         {saving ? busyLabel : label}
@@ -130,7 +130,6 @@ export function NewUserDialog({ person, onClose, onSaved }) {
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [filling, setFilling] = useState(false)
   const age = ageFrom(values.date_of_birth)
 
   const update = (field) => (event) => {
@@ -177,8 +176,7 @@ export function NewUserDialog({ person, onClose, onSaved }) {
           <VoiceFill
             labels={{ ...LABELS, ...READING_LABELS }}
             onFill={fill}
-            onBusy={setFilling}
-            example="“பெயர் முருகன். போன் நம்பர் 98765 43210. விவசாயி. பிறந்த தேதி 14 மார்ச் 1988. நண்பர் மூலமாக இன்று வந்தார். 9 நாள் ட்ரையல். உயரம் 165, எடை 72.5, உடல் கொழுப்பு 28.”"
+            example="“பெயர் முருகன். போன் நம்பர் 98765 43210. தொழில் விவசாயி. பிறந்த தேதி 14 மார்ச் 1988. நண்பர் மூலமாக இன்று வந்தார். 9 நாள் ட்ரையல். உயரம் 165, எடை 72.5, உடல் கொழுப்பு 28.”"
           />
         )}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -224,7 +222,7 @@ export function NewUserDialog({ person, onClose, onSaved }) {
           </fieldset>
         )}
         {formError ? <Alert>{formError}</Alert> : null}
-        <Buttons saving={saving} disabled={saving || filling} label={person ? 'Save changes' : 'Add New User'} busyLabel="Saving…" onClose={onClose} />
+        <Buttons saving={saving} label={person ? 'Save changes' : 'Add New User'} busyLabel="Saving…" onClose={onClose} />
       </form>
     </Modal>
   )
@@ -240,7 +238,6 @@ export function ReadingDialog({ person, reading, lastHeight, onClose, onSaved })
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [filling, setFilling] = useState(false)
 
   const update = (field) => (event) => {
     setValues((current) => ({ ...current, [field]: event.target.value }))
@@ -287,15 +284,14 @@ export function ReadingDialog({ person, reading, lastHeight, onClose, onSaved })
         <VoiceFill
           labels={{ measured_on: 'Date measured · அளந்த தேதி', ...READING_LABELS }}
           onFill={fill}
-          onBusy={setFilling}
-          example="“எடை 71.8, உடல் கொழுப்பு 27.5, பி.எம்.ஆர் 1450, உடல் வயது 42, தசை 26.”"
+          example="“எடை 71.8, உடல் கொழுப்பு 27.5, உள்ளுறுப்பு கொழுப்பு 9, பி.எம்.ஆர் 1450, உடல் வயது 42, டி.எஸ்.எஃப் 28.4, தசை 26.”"
         />
         <div className="sm:max-w-56">
           <TextInput id="nu-measured" label="Date measured · அளந்த தேதி" type="date" max={today()} value={values.measured_on} onChange={update('measured_on')} error={errors.measured_on} />
         </div>
         <ReadingFields values={values} errors={errors} onChange={update} />
         {formError ? <Alert>{formError}</Alert> : null}
-        <Buttons saving={saving} disabled={saving || filling} label="Save reading" busyLabel="Saving…" onClose={onClose} />
+        <Buttons saving={saving} label="Save reading" busyLabel="Saving…" onClose={onClose} />
       </form>
     </Modal>
   )

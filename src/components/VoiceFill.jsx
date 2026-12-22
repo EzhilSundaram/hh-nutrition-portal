@@ -1,42 +1,28 @@
 import { useState } from 'react'
-import { LoaderCircle, Mic, Square } from 'lucide-react'
+import { Mic, Square } from 'lucide-react'
 import { Alert } from './FormControls'
-import { callApi } from '../lib/api'
 import { today } from '../lib/new-users'
+import { fillFromSpeech } from '../lib/tamil-form'
 import { useDictation } from '../lib/use-dictation'
 
 /**
  * "Speak in Tamil" panel. Fills form boxes through onFill(fields); never saves.
  * `labels` maps field names to what the coach sees, and limits what may be filled.
  */
-export default function VoiceFill({ example, labels, onFill, onBusy }) {
+export default function VoiceFill({ example, labels, onFill }) {
   const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [filled, setFilled] = useState(null)
+  const [result, setResult] = useState(null)
   const { supported, listening, problem, start, stop } = useDictation({ onText: setText, onDone: fill })
 
-  function setWorking(value) {
-    setBusy(value)
-    onBusy?.(value)
-  }
-
-  async function fill(spoken) {
+  function fill(spoken) {
     if (!spoken.trim()) return
-    setWorking(true)
-    setError('')
-    setFilled(null)
-    try {
-      const { fields } = await callApi('/api/voice-form', { method: 'POST', body: { text: spoken, today: today() } })
-      const usable = Object.fromEntries(Object.entries(fields).filter(([key]) => labels[key]))
-      onFill(usable)
-      setFilled(Object.keys(usable).map((key) => labels[key]))
-      if (Object.keys(usable).length) setText('')
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setWorking(false)
-    }
+    const { fields, unclear } = fillFromSpeech(spoken, today())
+    const usable = Object.fromEntries(Object.entries(fields).filter(([key]) => labels[key]))
+    onFill(usable)
+    setResult({
+      filled: Object.keys(usable).map((key) => labels[key]),
+      unclear: unclear.filter((key) => labels[key]).map((key) => labels[key]),
+    })
   }
 
   return (
@@ -47,27 +33,24 @@ export default function VoiceFill({ example, labels, onFill, onBusy }) {
             type="button"
             className={listening ? 'btn-danger' : 'btn-primary'}
             onClick={() => {
-              setError('')
-              setFilled(null)
-              if (listening) stop()
-              else start(text)
+              if (listening) return stop()
+              setResult(null)
+              setText('')
+              start()
             }}
-            disabled={busy}
           >
             {listening ? <Square className="size-4 fill-current" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
             {listening ? 'முடிந்தது · Done' : 'தமிழில் பேசுங்கள் · Speak'}
           </button>
         ) : null}
         <p className="text-sm text-muted" role="status">
-          {listening ? 'கேட்கிறது… Listening…' : busy ? (
-            <span className="inline-flex items-center gap-2">
-              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> படிவம் நிரப்பப்படுகிறது… Filling the form…
-            </span>
-          ) : ''}
+          {listening ? 'கேட்கிறது… Listening…' : ''}
         </p>
       </div>
 
       <p className="text-sm leading-6 text-ink" lang="ta">
+        ஒவ்வொரு விவரத்தின் பெயரைச் சொல்லி, பிறகு அதன் மதிப்பைச் சொல்லுங்கள்.
+        <br />
         <span className="font-semibold">உதாரணம்:</span> {example}
       </p>
 
@@ -80,25 +63,34 @@ export default function VoiceFill({ example, labels, onFill, onBusy }) {
           placeholder="நீங்கள் பேசுவது இங்கே தோன்றும். இங்கே தட்டச்சும் செய்யலாம். · Your words appear here. You can also type."
           value={text}
           onChange={(event) => setText(event.target.value)}
-          readOnly={listening || busy}
+          readOnly={listening}
         />
       </label>
-      {text.trim() && !listening && !busy ? (
+      {text.trim() && !listening ? (
         <button type="button" className="btn-secondary" onClick={() => fill(text)}>
           படிவத்தை நிரப்பு · Fill the form
         </button>
       ) : null}
 
-      {problem || error ? <Alert>{error || problem}</Alert> : null}
-      {filled?.length ? (
+      {problem ? <Alert>{problem}</Alert> : null}
+      {result?.filled.length ? (
         <Alert tone="success">
-          <strong>நிரப்பப்பட்டது · Filled:</strong> {filled.join(', ')}. சேமிக்கும் முன் சரிபார்க்கவும். Please check each one
-          before saving.
+          <strong>நிரப்பப்பட்டது · Filled:</strong> {result.filled.join(', ')}. சேமிக்கும் முன் சரிபார்க்கவும். Please check each
+          one before saving.
         </Alert>
       ) : null}
-      {filled && !filled.length ? <Alert>விவரங்கள் கிடைக்கவில்லை. No details were found. Please try again.</Alert> : null}
+      {result?.unclear.length ? (
+        <Alert>
+          <strong>புரியவில்லை · Not clear:</strong> {result.unclear.join(', ')}. மீண்டும் சொல்லுங்கள். Say these again, or type
+          them in.
+        </Alert>
+      ) : null}
+      {result && !result.filled.length && !result.unclear.length ? (
+        <Alert>விவரங்கள் கிடைக்கவில்லை. No details were found. Say the name of each box, then its value.</Alert>
+      ) : null}
       <p className="text-xs text-muted">
-        Your voice is turned into text by your browser, and the text is translated by an AI service (Claude).
+        Your browser turns your voice into text (Chrome uses Google for this). The form is then filled here, without any
+        other service.
       </p>
     </section>
   )
