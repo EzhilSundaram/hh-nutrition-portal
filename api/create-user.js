@@ -1,57 +1,103 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js'
+
+// Runs on Vercel's servers (never in the browser). Creates a member's login,
+// saves their profile, and emails them a link to set a password.
+// Needs these Vercel environment variables:
+//   VITE_SUPABASE_URL          the project URL (https://….supabase.co)
+//   SUPABASE_SERVICE_ROLE_KEY  the Supabase secret key (sb_secret_… or legacy service_role)
+
+const ROLES = ['coach', 'associate', 'pu', 'nu']
+const SITE_URL = 'https://app.hhnutritioncenter.in'
+
+function fail(res, status, error) {
+  return res.status(status).json({ error })
+}
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (req.method !== 'POST') return fail(res, 405, 'Method not allowed')
 
-  // Initialize Admin Client using server-only environment variables
-  const supabaseAdmin = createClient(
-    process.env.VITE_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY
-  );
-
-  // 1. Verify the caller's JWT token and confirm they are a Super Admin
-  const token = req.headers.authorization?.replace('Bearer ', '');
-  if (!token) return res.status(401).json({ error: 'Missing auth token' });
-
-  const { data: { user: caller }, error: authErr } = await supabaseAdmin.auth.getUser(token);
-  if (authErr || !caller) return res.status(401).json({ error: 'Invalid session' });
-
-  const { data: callerProfile } = await supabaseAdmin
-    .from('profiles')
-    .select('role')
-    .eq('id', caller.id)
-    .single();
-
-  if (callerProfile?.role !== 'super_admin') {
-    return res.status(403).json({ error: 'Forbidden: Only Super Admin can create logins.' });
+  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
+  const secretKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const missing = [!url && 'VITE_SUPABASE_URL', !secretKey && 'SUPABASE_SERVICE_ROLE_KEY'].filter(Boolean)
+  if (missing.length) {
+    return fail(
+      res,
+      500,
+      `Server setup incomplete: add ${missing.join(' and ')} in Vercel → Settings → Environment Variables, then redeploy.`,
+    )
   }
 
-  // 2. Extract new user details from request body
-  const { full_name, email, mobile, role, referred_by_id, acquisition_method, profession, health_condition, business_interest } = req.body;
+  try {
+    const supabaseAdmin = createClient(url, secretKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
 
-  // 3. Create Auth user & send "Set Password" invite email automatically
-  const { data: invitedUser, error: inviteErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
-    redirectTo: 'https://app.hhnutritioncenter.in/set-password',
-    data: { full_name, role }
-  });
+    // 1. Confirm the caller is signed in and is a Super Admin.
+    const token = req.headers.authorization?.replace('Bearer ', '')
+    if (!token) return fail(res, 401, 'Missing auth token')
 
-  if (inviteErr) return res.status(400).json({ error: inviteErr.message });
+    const {
+      data: { user: caller },
+      error: authErr,
+    } = await supabaseAdmin.auth.getUser(token)
+    if (authErr || !caller) return fail(res, 401, 'Invalid session')
 
-  // 4. Insert user profile with assigned role & referrer attribution
-  const { error: profileErr } = await supabaseAdmin.from('profiles').insert({
-    id: invitedUser.user.id,
-    full_name,
-    email,
-    mobile,
-    role,
-    referred_by_id: referred_by_id || caller.id,
-    acquisition_method,
-    profession,
-    health_condition,
-    business_interest
-  });
+    const { data: callerProfile, error: callerErr } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', caller.id)
+      .single()
+    if (callerErr) return fail(res, 500, `Could not check your role: ${callerErr.message}`)
+    if (callerProfile?.role !== 'super_admin') {
+      return fail(res, 403, 'Only a Super Admin can create logins.')
+    }
 
-  if (profileErr) return res.status(400).json({ error: profileErr.message });
+    // 2. Check the details.
+    const {
+      full_name,
+      email,
+      mobile,
+      role,
+      referred_by_id,
+      acquisition_method,
+      profession,
+      health_condition,
+      business_interest,
+    } = req.body ?? {}
 
-  return res.status(200).json({ message: `Login created for ${full_name} (${role}) and set-password email sent.` });
+    if (!full_name?.trim()) return fail(res, 400, 'Full name is required.')
+    if (!email?.trim()) return fail(res, 400, 'Email is required.')
+    if (!ROLES.includes(role)) return fail(res, 400, 'Choose a valid role.')
+
+    // 3. Create the login and send the "set your password" email.
+    const { data: invited, error: inviteErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(
+      email.trim().toLowerCase(),
+      { redirectTo: `${SITE_URL}/set-password`, data: { full_name, role } },
+    )
+    if (inviteErr) return fail(res, 400, `Invite failed: ${inviteErr.message}`)
+
+    // 4. Save the profile with role and referrer.
+    const { error: profileErr } = await supabaseAdmin.from('profiles').insert({
+      id: invited.user.id,
+      full_name: full_name.trim(),
+      email: email.trim().toLowerCase(),
+      mobile,
+      role,
+      referred_by_id: referred_by_id || caller.id,
+      acquisition_method,
+      profession,
+      health_condition,
+      business_interest,
+    })
+    if (profileErr) {
+      // Don't leave a login without a profile behind.
+      await supabaseAdmin.auth.admin.deleteUser(invited.user.id)
+      return fail(res, 400, `Could not save the profile: ${profileErr.message}`)
+    }
+
+    return res.status(200).json({ message: `Login created for ${full_name} (${role}) and set-password email sent.` })
+  } catch (error) {
+    console.error('create-user failed', error)
+    return fail(res, 500, `Unexpected server error: ${error?.message || 'unknown'}`)
+  }
 }

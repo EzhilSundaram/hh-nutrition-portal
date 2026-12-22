@@ -51,7 +51,8 @@ async function readError(response) {
     return body.error || body.message || 'Could not create the user.'
   } catch {
     if (response.status === 404) return 'The create-user service is not available yet.'
-    return 'Could not create the user.'
+    // Not JSON: the server crashed before it could explain. Show what it said.
+    return `Could not create the user (server error ${response.status}: ${text.split('\n')[0].slice(0, 120)}).`
   }
 }
 
