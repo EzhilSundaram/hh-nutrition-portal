@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { LoaderCircle, UserPlus } from 'lucide-react'
 import { Alert, Field } from './FormControls'
 import { useAuth } from '../context/useAuth'
+import { callApi } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import {
   ACQUISITION_METHODS,
@@ -43,20 +44,7 @@ function validate(values) {
   return errors
 }
 
-async function readError(response) {
-  const text = await response.text()
-  if (!text) return 'Could not create the user.'
-  try {
-    const body = JSON.parse(text)
-    return body.error || body.message || 'Could not create the user.'
-  } catch {
-    if (response.status === 404) return 'The create-user service is not available yet.'
-    // Not JSON: the server crashed before it could explain. Show what it said.
-    return `Could not create the user (server error ${response.status}: ${text.split('\n')[0].slice(0, 120)}).`
-  }
-}
-
-export default function SuperAdminCreateUser() {
+export default function SuperAdminCreateUser({ onCreated, embedded = false } = {}) {
   const { profile } = useAuth()
   const [values, setValues] = useState(EMPTY)
   const [errors, setErrors] = useState({})
@@ -125,21 +113,9 @@ export default function SuperAdminCreateUser() {
     setFormError('')
 
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession()
-
-      if (!session?.access_token) {
-        throw new Error('Your session expired. Sign in again.')
-      }
-
-      const response = await fetch('/api/create-user', {
+      const body = await callApi('/api/create-user', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({
+        body: {
           full_name: values.full_name.trim(),
           email: values.email.trim().toLowerCase(),
           mobile: values.mobile.trim(),
@@ -149,17 +125,12 @@ export default function SuperAdminCreateUser() {
           profession: values.profession.trim(),
           health_condition: values.health_condition.trim(),
           business_interest: values.business_interest,
-        }),
+        },
       })
 
-      if (!response.ok) {
-        if (response.status === 401) throw new Error('Your session expired. Sign in again.')
-        throw new Error(await readError(response))
-      }
-
-      const body = await response.json().catch(() => ({}))
       setSuccess(body.message || `Invite sent to ${values.email.trim().toLowerCase()}.`)
       setValues(EMPTY)
+      onCreated?.(body.message)
     } catch (error) {
       setFormError(error.message || 'Could not create the user.')
     } finally {
@@ -167,21 +138,8 @@ export default function SuperAdminCreateUser() {
     }
   }
 
-  return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-950/10 sm:p-7">
-      <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pine-800 text-white">
-          <UserPlus className="size-5" aria-hidden="true" />
-        </span>
-        <div>
-          <h2 className="font-display text-2xl font-medium text-pine-950">Invite a member</h2>
-          <p className="mt-1 text-sm leading-6 text-muted">
-            Creates their auth account, saves a profile, and emails a link to set a password.
-          </p>
-        </div>
-      </div>
-
-      <form className="mt-6 space-y-8" onSubmit={handleSubmit} noValidate>
+  const form = (
+      <form className={embedded ? 'space-y-8' : 'mt-6 space-y-8'} onSubmit={handleSubmit} noValidate>
         {formError ? <Alert>{formError}</Alert> : null}
         {success ? <Alert tone="success">{success}</Alert> : null}
         {referrersError ? <Alert>{referrersError}</Alert> : null}
@@ -351,6 +309,25 @@ export default function SuperAdminCreateUser() {
           </button>
         </div>
       </form>
+  )
+
+  if (embedded) return form
+
+  return (
+    <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-950/10 sm:p-7">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pine-800 text-white">
+          <UserPlus className="size-5" aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="font-display text-2xl font-medium text-pine-950">Invite a member</h2>
+          <p className="mt-1 text-sm leading-6 text-muted">
+            Creates their auth account, saves a profile, and emails a link to set a password.
+          </p>
+        </div>
+      </div>
+
+      {form}
     </section>
   )
 }

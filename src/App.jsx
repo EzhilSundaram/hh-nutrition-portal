@@ -4,6 +4,7 @@ import { useAuth } from './context/useAuth'
 import Dashboard from './pages/Dashboard'
 import ForgotPassword from './pages/ForgotPassword'
 import Login from './pages/Login'
+import Members from './pages/Members'
 import SetPassword from './pages/SetPassword'
 
 function HomeRedirect() {
@@ -12,11 +13,13 @@ function HomeRedirect() {
   return <Navigate to={user ? '/dashboard' : '/login'} replace />
 }
 
-function RequireAuth() {
-  const { user, loading } = useAuth()
+/** Shows the page only to signed-in users, and only to the given roles if any are listed. */
+function RequireAuth({ children, roles }) {
+  const { user, profile, loading } = useAuth()
   if (loading) return <FullScreenLoader />
   if (!user) return <Navigate to="/login" replace />
-  return <Dashboard />
+  if (roles && !roles.includes(profile?.role)) return <Navigate to="/dashboard" replace />
+  return children
 }
 
 export default function App() {
@@ -26,7 +29,22 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/set-password" element={<SetPassword />} />
-      <Route path="/dashboard" element={<RequireAuth />} />
+      <Route
+        path="/dashboard"
+        element={
+          <RequireAuth>
+            <Dashboard />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/members"
+        element={
+          <RequireAuth roles={['super_admin']}>
+            <Members />
+          </RequireAuth>
+        }
+      />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

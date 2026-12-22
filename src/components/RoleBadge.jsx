@@ -14,7 +14,7 @@ export default function RoleBadge({ role }) {
 
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ring-1 ${style}`}
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 whitespace-nowrap text-[11px] font-semibold tracking-wide ring-1 ${style}`}
     >
       {label}
     </span>

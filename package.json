@@ -8,7 +8,9 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test:db": "node supabase/tests/visibility-rules.test.mjs"
+    "test:db": "node supabase/tests/visibility-rules.test.mjs",
+    "test:api": "node --test api/_lib/",
+    "test": "npm run test:api && npm run test:db"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
-import { Handshake, HeartPulse, LogOut, Sprout, Users } from 'lucide-react'
-import Brand from '../components/Brand'
+import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, Handshake, HeartPulse, Sprout, Users } from 'lucide-react'
+import AppShell from '../components/AppShell'
 import RoleBadge from '../components/RoleBadge'
-import SuperAdminCreateUser from '../components/SuperAdminCreateUser'
 import { Alert } from '../components/FormControls'
 import { useAuth } from '../context/useAuth'
 import { displayName, ROLE_LABELS } from '../lib/roles'
@@ -42,9 +42,7 @@ function referrerLabel(profile) {
 }
 
 export default function Dashboard() {
-  const { user, profile, profileError, signOut } = useAuth()
-  const [signOutError, setSignOutError] = useState('')
-  const [signingOut, setSigningOut] = useState(false)
+  const { user, profile, profileError } = useAuth()
   const name = displayName(profile, user)
   const placeholder = PLACEHOLDERS[profile?.role]
 
@@ -52,46 +50,8 @@ export default function Dashboard() {
     document.title = 'Dashboard · H&H NutriPulse'
   }, [])
 
-  async function handleSignOut() {
-    setSigningOut(true)
-    setSignOutError('')
-    try {
-      await signOut()
-    } catch (error) {
-      setSignOutError(error.message || 'Unable to sign out.')
-      setSigningOut(false)
-    }
-  }
-
   return (
-    <div className="min-h-svh bg-sand-50">
-      <header className="sticky top-0 z-20 border-b border-pine-950/10 bg-sand-50/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Brand compact />
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="min-w-0 text-right">
-              <p className="max-w-[42vw] truncate text-sm font-semibold text-pine-950 sm:max-w-64">{name}</p>
-              <div className="mt-1 flex justify-end">
-                <RoleBadge role={profile?.role} />
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={handleSignOut}
-              disabled={signingOut}
-              aria-label={signingOut ? 'Signing out' : 'Sign out'}
-            >
-              <LogOut className="size-4" aria-hidden="true" />
-              <span className="hidden sm:inline">{signingOut ? 'Signing out…' : 'Sign out'}</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-        {signOutError ? <Alert>{signOutError}</Alert> : null}
-
+    <AppShell>
         <section className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-pine-950/10 sm:p-8">
           <p className="text-xs font-semibold tracking-[0.18em] text-pine-700 uppercase">Your account</p>
           <h1 className="mt-2 font-display text-4xl leading-tight font-medium text-pine-950">{name}</h1>
@@ -122,13 +82,30 @@ export default function Dashboard() {
           ) : null}
         </section>
 
-        {profile?.role === 'super_admin' ? <SuperAdminCreateUser /> : null}
+        {profile?.role === 'super_admin' ? (
+          <Link
+            to="/members"
+            className="group flex items-center justify-between gap-4 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-pine-950/10 transition hover:ring-pine-700/40 sm:p-8"
+          >
+            <span className="flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pine-800 text-white">
+                <Users className="size-5" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block font-display text-2xl font-medium text-pine-950">Members</span>
+                <span className="mt-1 block text-sm leading-6 text-muted">
+                  Invite people, see who has accepted, edit details, re-send invites, or remove access.
+                </span>
+              </span>
+            </span>
+            <ArrowRight className="size-5 shrink-0 text-pine-700 transition group-hover:translate-x-1" aria-hidden="true" />
+          </Link>
+        ) : null}
 
         {placeholder ? (
           <RolePlaceholder title={placeholder.title} body={placeholder.body} icon={placeholder.icon} />
         ) : null}
-      </main>
-    </div>
+    </AppShell>
   )
 }
 
