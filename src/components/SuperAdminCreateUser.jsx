@@ -3,6 +3,7 @@ import { LoaderCircle, UserPlus } from 'lucide-react'
 import { Alert, Field } from './FormControls'
 import { useAuth } from '../context/useAuth'
 import { callApi } from '../lib/api'
+import { parseLoginId } from '../lib/login-id'
 import { supabase } from '../lib/supabase'
 import {
   ACQUISITION_METHODS,
@@ -34,7 +35,7 @@ function validate(values) {
 
   const digits = values.mobile.replace(/\D/g, '')
   if (!values.mobile.trim()) errors.mobile = 'Mobile number is required.'
-  else if (digits.length < 8) errors.mobile = 'Enter a valid mobile number.'
+  else if (parseLoginId(digits)?.type !== 'mobile') errors.mobile = 'Enter a 10-digit mobile number.'
 
   if (!values.role) errors.role = 'Choose a role.'
   if (!values.referred_by_id) errors.referred_by_id = 'Choose who referred this member.'

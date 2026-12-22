@@ -8,6 +8,7 @@ Both files are safe to run again. They add only what is missing.
 | `0001_core_tables.sql` | Creates the tables: `profiles`, `prospects` (References), `follow_ups`, `role_change_requests`, `role_history` |
 | `0002_visibility_rules.sql` | Turns on Row Level Security: who can see and change which rows |
 | `0003_table_permissions.sql` | Lets logged-in users reach the tables at all (rows are still filtered by 0002) |
+| `0004_unique_member_mobile.sql` | One member per mobile number, since members can sign in with it |
 
 ## How to apply them
 

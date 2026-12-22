@@ -5,17 +5,16 @@ import AuthShell from '../components/AuthShell'
 import FullScreenLoader from '../components/FullScreenLoader'
 import { Alert, Field, PasswordField } from '../components/FormControls'
 import { useAuth } from '../context/useAuth'
+import { signInWithMobile } from '../lib/api'
+import { loginIdError, parseLoginId } from '../lib/login-id'
 import { supabase } from '../lib/supabase'
 
-const EMPTY = { email: '', password: '' }
+const EMPTY = { loginId: '', password: '' }
 
 function validate(values) {
   const errors = {}
-  const email = values.email.trim()
-
-  if (!email) errors.email = 'Email is required.'
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Enter a valid email address.'
-
+  const idError = loginIdError(values.loginId)
+  if (idError) errors.loginId = idError
   if (!values.password) errors.password = 'Password is required.'
 
   return errors
@@ -54,11 +53,14 @@ export default function Login() {
     setFormError('')
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: values.email.trim().toLowerCase(),
-        password: values.password,
-      })
-      if (error) throw error
+      const id = parseLoginId(values.loginId)
+      if (id.type === 'mobile') {
+        await signInWithMobile(id.value, values.password)
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: id.value, password: values.password })
+        if (error?.code === 'invalid_credentials') throw new Error('Incorrect email/mobile number or password.')
+        if (error) throw error
+      }
       navigate('/dashboard', { replace: true })
     } catch (error) {
       setFormError(error.message || 'Unable to sign in.')
@@ -71,23 +73,25 @@ export default function Login() {
     <AuthShell
       eyebrow="Member sign in"
       title="Welcome back."
-      subtitle="Access is by invitation from H&H Nutrition Center. Use the email and password for your NutriPulse account."
+      subtitle="Access is by invitation from H&H Nutrition Center. Sign in with your email or mobile number."
     >
       <form className="space-y-5" onSubmit={handleSubmit} noValidate>
         {formError ? <Alert>{formError}</Alert> : null}
 
-        <Field id="email" label="Email" error={errors.email}>
+        <Field id="loginId" label="Email or mobile number" error={errors.loginId}>
           <input
-            id="email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
+            id="loginId"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             className="field"
-            placeholder="you@email.com"
-            value={values.email}
-            onChange={update('email')}
-            aria-invalid={Boolean(errors.email)}
-            aria-describedby={errors.email ? 'email-error' : undefined}
+            placeholder="you@email.com or 98765 43210"
+            value={values.loginId}
+            onChange={update('loginId')}
+            aria-invalid={Boolean(errors.loginId)}
+            aria-describedby={errors.loginId ? 'loginId-error' : undefined}
           />
         </Field>
 

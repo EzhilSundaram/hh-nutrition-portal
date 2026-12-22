@@ -69,6 +69,8 @@ export default async function handler(req, res) {
     if (!email?.trim()) return fail(res, 400, 'Email is required.')
     if (!ROLES.includes(role)) return fail(res, 400, 'Choose a valid role.')
 
+    if (String(mobile ?? '').replace(/\D/g, '').length < 10) return fail(res, 400, 'Enter a 10-digit mobile number.')
+
     const address = email.trim().toLowerCase()
 
     // 3a. Already a member? Then only re-send the email; keep their profile as it is.

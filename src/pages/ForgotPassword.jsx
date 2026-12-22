@@ -3,12 +3,12 @@ import { Link } from 'react-router-dom'
 import { LoaderCircle } from 'lucide-react'
 import AuthShell from '../components/AuthShell'
 import { Alert, Field } from '../components/FormControls'
+import { requestResetByMobile } from '../lib/api'
+import { loginIdError, parseLoginId } from '../lib/login-id'
 import { supabase } from '../lib/supabase'
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
 export default function ForgotPassword() {
-  const [email, setEmail] = useState('')
+  const [loginId, setLoginId] = useState('')
   const [error, setError] = useState('')
   const [formError, setFormError] = useState('')
   const [sentTo, setSentTo] = useState('')
@@ -20,21 +20,24 @@ export default function ForgotPassword() {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    const address = email.trim().toLowerCase()
-
-    if (!address) return setError('Email is required.')
-    if (!EMAIL_PATTERN.test(address)) return setError('Enter a valid email address.')
+    const idError = loginIdError(loginId)
+    if (idError) return setError(idError)
+    const id = parseLoginId(loginId)
 
     setSubmitting(true)
     setFormError('')
 
     try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(address, {
-        // Must be listed under Supabase → Authentication → URL Configuration → Redirect URLs.
-        redirectTo: `${window.location.origin}/set-password?reset=1`,
-      })
-      if (resetError) throw resetError
-      setSentTo(address)
+      if (id.type === 'mobile') {
+        await requestResetByMobile(id.value)
+      } else {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(id.value, {
+          // Must be listed under Supabase → Authentication → URL Configuration → Redirect URLs.
+          redirectTo: `${window.location.origin}/set-password?reset=1`,
+        })
+        if (resetError) throw resetError
+      }
+      setSentTo(id.value)
     } catch (err) {
       setFormError(
         err.status === 429
@@ -51,7 +54,7 @@ export default function ForgotPassword() {
       <AuthShell
         eyebrow="Reset password"
         title="Check your email."
-        subtitle={`If ${sentTo} has a NutriPulse account, a link to choose a new password is on its way. The link works once and expires after an hour.`}
+        subtitle={`If ${sentTo} has a NutriPulse account, a link to choose a new password is on its way to the account's email address. The link works once and expires after an hour.`}
       >
         <div className="space-y-3">
           <Link to="/login" className="btn-primary w-full">
@@ -62,10 +65,10 @@ export default function ForgotPassword() {
             className="btn-secondary w-full"
             onClick={() => {
               setSentTo('')
-              setEmail('')
+              setLoginId('')
             }}
           >
-            Use a different email
+            Try a different email or mobile
           </button>
         </div>
       </AuthShell>
@@ -76,27 +79,29 @@ export default function ForgotPassword() {
     <AuthShell
       eyebrow="Reset password"
       title="Forgot your password?"
-      subtitle="Enter the email you sign in with. We'll send you a link to choose a new password."
+      subtitle="Enter your email or mobile number. We'll email you a link to choose a new password."
     >
       <form className="space-y-5" onSubmit={handleSubmit} noValidate>
         {formError ? <Alert>{formError}</Alert> : null}
 
-        <Field id="email" label="Email" error={error}>
+        <Field id="loginId" label="Email or mobile number" error={error}>
           <input
-            id="email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
+            id="loginId"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             className="field"
-            placeholder="you@email.com"
-            value={email}
+            placeholder="you@email.com or 98765 43210"
+            value={loginId}
             onChange={(event) => {
-              setEmail(event.target.value)
+              setLoginId(event.target.value)
               setError('')
               setFormError('')
             }}
             aria-invalid={Boolean(error)}
-            aria-describedby={error ? 'email-error' : undefined}
+            aria-describedby={error ? 'loginId-error' : undefined}
           />
         </Field>
 

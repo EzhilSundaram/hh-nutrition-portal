@@ -1,5 +1,17 @@
 import { supabase } from './supabase'
 
+/** Signs in with a mobile number and password; our server finds the matching account. */
+export async function signInWithMobile(mobile, password) {
+  const tokens = await request('/api/login', { method: 'POST', body: { mobile, password } })
+  const { error } = await supabase.auth.setSession(tokens)
+  if (error) throw error
+}
+
+/** Emails a reset link to the member with this mobile number, if there is one. */
+export function requestResetByMobile(mobile) {
+  return request('/api/login?action=reset', { method: 'POST', body: { mobile } })
+}
+
 /**
  * Calls one of our server services in /api with the signed-in user's token.
  * Returns the JSON reply, or throws an Error carrying the server's message.
@@ -10,10 +22,14 @@ export async function callApi(path, { method = 'GET', body } = {}) {
   } = await supabase.auth.getSession()
   if (!session?.access_token) throw new Error('Your session expired. Sign in again.')
 
+  return request(path, { method, body, token: session.access_token })
+}
+
+async function request(path, { method, body, token }) {
   const response = await fetch(path, {
     method,
     headers: {
-      Authorization: `Bearer ${session.access_token}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,

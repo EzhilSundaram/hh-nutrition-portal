@@ -26,11 +26,11 @@ await db.exec(`
   create policy "old open rule" on public.profiles for select using (true);
 `)
 
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 // run twice to prove re-runnable
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 
@@ -160,6 +160,11 @@ check('Role history records who and which request',
   [{ from_role: 'nu', to_role: 'pu', by_admin: true, linked: true }])
 await fails('Decided request cannot be changed again', 'admin',
   `update public.role_change_requests set status = 'rejected' where id = $1`, [req.id])
+
+// Mobile numbers are used to sign in, so one person can't take another's.
+await as('n0', `update public.profiles set mobile = '9876522222' where id = $1`, [ids.n0])
+await fails("Member cannot take another member's mobile (different format)", 's1',
+  `update public.profiles set mobile = '+91 98765 22222' where id = $1`, [ids.s1])
 
 console.log(failures ? `\n${failures} FAILED` : '\nAll checks passed')
 process.exit(failures ? 1 : 0)
