@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import Modal from './Modal'
 import { Alert, Field } from './FormControls'
+import VoiceFill from './VoiceFill'
 import {
   addNewUser,
   ageFrom,
@@ -19,9 +20,21 @@ import {
 } from '../lib/new-users'
 import { ACQUISITION_METHODS, PROFESSION_SUGGESTIONS } from '../lib/roles'
 
+// What the coach sees for each box, in English and Tamil.
+const LABELS = {
+  full_name: 'Name · பெயர்',
+  mobile: 'Phone · தொலைபேசி எண்',
+  acquisition_method: 'Acquisition method · எப்படி வந்தார்',
+  profession: 'Profession · தொழில்',
+  date_of_birth: 'Date of birth · பிறந்த தேதி',
+  walked_in_on: 'Date walked in · வந்த தேதி',
+  booked_program: 'Booked for · திட்டம்',
+}
+const READING_LABELS = Object.fromEntries(ENTERED_MEASURES.map((m) => [m.key, `${m.label} · ${m.ta}`]))
+
 const hasErrors = (errors) => Object.values(errors).some(Boolean)
 
-function Buttons({ saving, label, busyLabel, onClose, danger = false, onClick }) {
+function Buttons({ saving, disabled = saving, label, busyLabel, onClose, danger = false, onClick }) {
   return (
     <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
       <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>
@@ -31,7 +44,7 @@ function Buttons({ saving, label, busyLabel, onClose, danger = false, onClick })
         type={onClick ? 'button' : 'submit'}
         className={`${danger ? 'btn-danger' : 'btn-primary'} sm:min-w-36`}
         onClick={onClick}
-        disabled={saving}
+        disabled={disabled}
       >
         {saving ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : null}
         {saving ? busyLabel : label}
@@ -84,7 +97,7 @@ function ReadingFields({ values, errors, onChange }) {
         <TextInput
           key={m.key}
           id={`nu-${m.key}`}
-          label={m.unit ? `${m.label} (${m.unit})` : m.label}
+          label={`${READING_LABELS[m.key]}${m.unit ? ` (${m.unit})` : ''}`}
           type="number"
           inputMode="decimal"
           step={m.step}
@@ -117,11 +130,17 @@ export function NewUserDialog({ person, onClose, onSaved }) {
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [filling, setFilling] = useState(false)
   const age = ageFrom(values.date_of_birth)
 
   const update = (field) => (event) => {
     setValues((current) => ({ ...current, [field]: event.target.value }))
     setErrors((current) => ({ ...current, [field]: undefined }))
+    setFormError('')
+  }
+  function fill(fields) {
+    setValues((current) => ({ ...current, ...fields }))
+    setErrors((current) => ({ ...current, ...Object.fromEntries(Object.keys(fields).map((key) => [key, undefined])) }))
     setFormError('')
   }
 
@@ -154,11 +173,19 @@ export function NewUserDialog({ person, onClose, onSaved }) {
       busy={saving}
     >
       <form className="space-y-6" onSubmit={handleSubmit} noValidate>
+        {person ? null : (
+          <VoiceFill
+            labels={{ ...LABELS, ...READING_LABELS }}
+            onFill={fill}
+            onBusy={setFilling}
+            example="“பெயர் முருகன். போன் நம்பர் 98765 43210. விவசாயி. பிறந்த தேதி 14 மார்ச் 1988. நண்பர் மூலமாக இன்று வந்தார். 9 நாள் ட்ரையல். உயரம் 165, எடை 72.5, உடல் கொழுப்பு 28.”"
+          />
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextInput id="nu-name" label="Name" autoComplete="off" value={values.full_name} onChange={update('full_name')} error={errors.full_name} />
+          <TextInput id="nu-name" label={LABELS.full_name} autoComplete="off" value={values.full_name} onChange={update('full_name')} error={errors.full_name} />
           <TextInput
             id="nu-mobile"
-            label="Phone"
+            label={LABELS.mobile}
             type="tel"
             autoComplete="off"
             placeholder="98765 43210"
@@ -166,8 +193,8 @@ export function NewUserDialog({ person, onClose, onSaved }) {
             onChange={update('mobile')}
             error={errors.mobile}
           />
-          <Select id="nu-method" label="Acquisition method" options={ACQUISITION_METHODS} value={values.acquisition_method} onChange={update('acquisition_method')} error={errors.acquisition_method} />
-          <TextInput id="nu-profession" label="Profession" list="nu-professions" autoComplete="off" value={values.profession} onChange={update('profession')} />
+          <Select id="nu-method" label={LABELS.acquisition_method} options={ACQUISITION_METHODS} value={values.acquisition_method} onChange={update('acquisition_method')} error={errors.acquisition_method} />
+          <TextInput id="nu-profession" label={LABELS.profession} list="nu-professions" autoComplete="off" value={values.profession} onChange={update('profession')} />
           <datalist id="nu-professions">
             {PROFESSION_SUGGESTIONS.map((p) => (
               <option key={p} value={p} />
@@ -175,7 +202,7 @@ export function NewUserDialog({ person, onClose, onSaved }) {
           </datalist>
           <TextInput
             id="nu-dob"
-            label="Date of birth"
+            label={LABELS.date_of_birth}
             type="date"
             min="1900-01-01"
             max={today()}
@@ -184,8 +211,8 @@ export function NewUserDialog({ person, onClose, onSaved }) {
             error={errors.date_of_birth}
             hint={age === null ? 'Age is worked out from this.' : `Age: ${age}`}
           />
-          <TextInput id="nu-walked" label="Date walked in" type="date" max={today()} value={values.walked_in_on} onChange={update('walked_in_on')} error={errors.walked_in_on} />
-          <Select id="nu-program" label="Booked for" options={PROGRAMS} value={values.booked_program} onChange={update('booked_program')} error={errors.booked_program} />
+          <TextInput id="nu-walked" label={LABELS.walked_in_on} type="date" max={today()} value={values.walked_in_on} onChange={update('walked_in_on')} error={errors.walked_in_on} />
+          <Select id="nu-program" label={LABELS.booked_program} options={PROGRAMS} value={values.booked_program} onChange={update('booked_program')} error={errors.booked_program} />
         </div>
         {person ? null : (
           <fieldset className="border-t border-pine-950/10 pt-5">
@@ -197,7 +224,7 @@ export function NewUserDialog({ person, onClose, onSaved }) {
           </fieldset>
         )}
         {formError ? <Alert>{formError}</Alert> : null}
-        <Buttons saving={saving} label={person ? 'Save changes' : 'Add New User'} busyLabel="Saving…" onClose={onClose} />
+        <Buttons saving={saving} disabled={saving || filling} label={person ? 'Save changes' : 'Add New User'} busyLabel="Saving…" onClose={onClose} />
       </form>
     </Modal>
   )
@@ -213,10 +240,16 @@ export function ReadingDialog({ person, reading, lastHeight, onClose, onSaved })
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [filling, setFilling] = useState(false)
 
   const update = (field) => (event) => {
     setValues((current) => ({ ...current, [field]: event.target.value }))
     setErrors((current) => ({ ...current, [field]: undefined }))
+    setFormError('')
+  }
+  function fill(fields) {
+    setValues((current) => ({ ...current, ...fields }))
+    setErrors((current) => ({ ...current, ...Object.fromEntries(Object.keys(fields).map((key) => [key, undefined])) }))
     setFormError('')
   }
 
@@ -251,12 +284,18 @@ export function ReadingDialog({ person, reading, lastHeight, onClose, onSaved })
       busy={saving}
     >
       <form className="space-y-5" onSubmit={handleSubmit} noValidate>
+        <VoiceFill
+          labels={{ measured_on: 'Date measured · அளந்த தேதி', ...READING_LABELS }}
+          onFill={fill}
+          onBusy={setFilling}
+          example="“எடை 71.8, உடல் கொழுப்பு 27.5, பி.எம்.ஆர் 1450, உடல் வயது 42, தசை 26.”"
+        />
         <div className="sm:max-w-56">
-          <TextInput id="nu-measured" label="Date measured" type="date" max={today()} value={values.measured_on} onChange={update('measured_on')} error={errors.measured_on} />
+          <TextInput id="nu-measured" label="Date measured · அளந்த தேதி" type="date" max={today()} value={values.measured_on} onChange={update('measured_on')} error={errors.measured_on} />
         </div>
         <ReadingFields values={values} errors={errors} onChange={update} />
         {formError ? <Alert>{formError}</Alert> : null}
-        <Buttons saving={saving} label="Save reading" busyLabel="Saving…" onClose={onClose} />
+        <Buttons saving={saving} disabled={saving || filling} label="Save reading" busyLabel="Saving…" onClose={onClose} />
       </form>
     </Modal>
   )
