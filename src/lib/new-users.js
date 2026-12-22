@@ -89,13 +89,20 @@ async function run(query) {
 }
 
 const FIELDS =
-  'id, full_name, mobile, role, referred_by_id, acquisition_method, profession, date_of_birth, walked_in_on, booked_program, created_at, ' +
-  'referrer:profiles!profiles_referred_by_id_fkey(full_name, role)'
+  'id, full_name, mobile, role, referred_by_id, acquisition_method, profession, date_of_birth, walked_in_on, booked_program, created_at'
 const HISTORY = 'body_measurements!body_measurements_profile_id_fkey'
 
+/** Adds each person's referrer (name and role), where the signed-in person may see them. */
+async function withReferrers(people) {
+  const ids = [...new Set(people.map((p) => p.referred_by_id).filter(Boolean))]
+  const rows = ids.length ? await run(supabase.from('profiles').select('id, full_name, role').in('id', ids)) : []
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  return people.map((p) => ({ ...p, referrer: byId.get(p.referred_by_id) ?? null }))
+}
+
 /** Every New User the signed-in person may see, with their latest reading. */
-export function listNewUsers() {
-  return run(
+export async function listNewUsers() {
+  const people = await run(
     supabase
       .from('profiles')
       .select(`${FIELDS}, latest:${HISTORY}(measured_on, weight_kg, bmi)`)
@@ -104,11 +111,12 @@ export function listNewUsers() {
       .order('measured_on', { referencedTable: 'latest', ascending: false })
       .limit(1, { referencedTable: 'latest' }),
   )
+  return withReferrers(people)
 }
 
 /** One New User with all readings, newest first. Null if not found or not visible. */
-export function getNewUser(id) {
-  return run(
+export async function getNewUser(id) {
+  const person = await run(
     supabase
       .from('profiles')
       .select(`${FIELDS}, readings:${HISTORY}(*)`)
@@ -117,6 +125,7 @@ export function getNewUser(id) {
       .order('measured_on', { referencedTable: 'readings', ascending: false })
       .maybeSingle(),
   )
+  return person ? (await withReferrers([person]))[0] : null
 }
 
 const cleanDetails = (v) => ({
