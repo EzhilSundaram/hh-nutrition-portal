@@ -26,6 +26,7 @@ async function fetchProfile(userId) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
+  const [profileError, setProfileError] = useState('')
   const [loading, setLoading] = useState(true)
   const profileUserId = useRef(null)
   const ticket = useRef(0)
@@ -43,6 +44,7 @@ export function AuthProvider({ children }) {
         ticket.current += 1
         profileUserId.current = null
         setProfile(null)
+        setProfileError('')
         setLoading(false)
         return
       }
@@ -62,10 +64,12 @@ export function AuthProvider({ children }) {
             const nextProfile = await fetchProfile(userId)
             if (!active || myTicket !== ticket.current) return
             setProfile(nextProfile)
+            setProfileError('')
           } catch (error) {
             console.error('Failed to load profile', error)
             if (!active || myTicket !== ticket.current) return
             setProfile(null)
+            setProfileError(error?.message || 'Could not load your profile.')
           } finally {
             if (active && myTicket === ticket.current) {
               profileUserId.current = userId
@@ -88,7 +92,7 @@ export function AuthProvider({ children }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signOut }}>
+    <AuthContext.Provider value={{ user, profile, profileError, loading, signOut }}>
       {children}
     </AuthContext.Provider>
   )

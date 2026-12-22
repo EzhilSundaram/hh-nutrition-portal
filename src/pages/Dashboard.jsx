@@ -42,7 +42,7 @@ function referrerLabel(profile) {
 }
 
 export default function Dashboard() {
-  const { user, profile, signOut } = useAuth()
+  const { user, profile, profileError, signOut } = useAuth()
   const [signOutError, setSignOutError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const name = displayName(profile, user)
@@ -110,7 +110,12 @@ export default function Dashboard() {
             </div>
           </dl>
 
-          {profile == null ? (
+          {profile == null && profileError ? (
+            <div className="mt-5">
+              <Alert>Your profile couldn't be loaded: {profileError}</Alert>
+            </div>
+          ) : null}
+          {profile == null && !profileError ? (
             <p className="mt-5 text-sm text-muted">
               You are signed in, but no row was found in <span className="font-medium">public.profiles</span>.
             </p>

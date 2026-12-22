@@ -18,7 +18,7 @@ await db.exec(`
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth, public to anon, authenticated, service_role;
   grant execute on function auth.uid() to anon, authenticated, service_role;
-  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  -- Newer Supabase projects don't auto-grant table access, so neither does this test.
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
   -- an old loose dashboard rule, to prove the migration removes it
   create table public.profiles (id uuid primary key references auth.users(id), full_name text, role text);
@@ -26,11 +26,11 @@ await db.exec(`
   create policy "old open rule" on public.profiles for select using (true);
 `)
 
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 // run twice to prove re-runnable
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 
