@@ -22,7 +22,7 @@ const STATUS = {
     hint: 'Login left over from a failed invite',
     style: 'bg-red-50 text-red-800 ring-red-800/15',
   },
-  no_login: { label: 'No login', hint: 'Profile without a login', style: 'bg-red-50 text-red-800 ring-red-800/15' },
+  no_login: { label: 'No login', hint: 'Added by a Coach, without a portal login', style: 'bg-sand-100 text-ink ring-pine-950/10' },
 }
 
 const FILTERS = [
@@ -45,7 +45,7 @@ function statusDetail(member) {
 
 function matchesFilter(member, filter) {
   if (filter === 'all') return true
-  if (filter === 'attention') return member.status === 'no_profile' || member.status === 'no_login'
+  if (filter === 'attention') return member.status === 'no_profile' || (member.status === 'no_login' && member.role !== 'nu')
   return member.status === filter
 }
 

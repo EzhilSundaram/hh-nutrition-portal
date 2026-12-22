@@ -90,13 +90,11 @@ export default async function handler(req, res) {
 
       const authUser = await findAuthUser(admin, id)
       if (authUser) {
-        // Deleting the login also deletes the profile (set up in the database).
         const { error } = await admin.auth.admin.deleteUser(id)
         if (error) throw new HttpError(400, `Could not delete: ${error.message}`)
-      } else {
-        const { error } = await admin.from('profiles').delete().eq('id', id)
-        if (error) throw new HttpError(400, `Could not delete: ${error.message}`)
       }
+      const { error } = await admin.from('profiles').delete().eq('id', id)
+      if (error) throw new HttpError(400, `Could not delete the profile: ${error.message}`)
       return res.status(200).json({ message: `${name} was deleted.` })
     }
 

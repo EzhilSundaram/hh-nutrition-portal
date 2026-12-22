@@ -26,11 +26,11 @@ await db.exec(`
   create policy "old open rule" on public.profiles for select using (true);
 `)
 
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 // run twice to prove re-runnable
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 
@@ -165,6 +165,45 @@ await fails('Decided request cannot be changed again', 'admin',
 await as('n0', `update public.profiles set mobile = '9876522222' where id = $1`, [ids.n0])
 await fails("Member cannot take another member's mobile (different format)", 's1',
   `update public.profiles set mobile = '+91 98765 22222' where id = $1`, [ids.s1])
+
+// --- New Users added by a Coach, and their body history (0005) ---
+const addNu = `select public.add_new_user($1, $2) id`
+const asha = { full_name: 'Asha', mobile: '9811100001', acquisition_method: 'Walk-In', walked_in_on: '2026-12-01', booked_program: '3 Days Trial', referred_by_id: ids.coach2, role: 'coach' }
+const [{ id: nu }] = await as('coach', addNu, [asha, { height_cm: 160, weight_kg: 64, body_fat_pct: 31.5, bmr_kcal: 1310 }])
+check('Coach adds an NU: role and referrer are forced',
+  await as('coach', 'select role, referred_by_id = $2 mine from public.profiles where id = $1', [nu, ids.coach]), [{ role: 'nu', mine: true }])
+check('First reading saved, BMI calculated',
+  await as('coach', 'select measured_on::text d, bmi from public.body_measurements where profile_id = $1', [nu]), [{ d: '2026-12-01', bmi: '25.0' }])
+const addReading = `insert into public.body_measurements(profile_id, measured_on, weight_kg) values ($1, $2, $3) returning id`
+await as('coach', addReading, [nu, '2026-12-10', 62])
+const history = (who) => as(who, 'select weight_kg::float w from public.body_measurements where profile_id = $1 order by measured_on', [nu])
+check('History keeps both readings', await history('coach'), [{ w: 64 }, { w: 62 }])
+check('Super Admin sees the history', (await history('admin')).length, 2)
+check('Other coach sees no history', await history('coach2'), [])
+await fails('Second reading on the same day blocked', 'coach', addReading, [nu, '2026-12-10', 61])
+await fails('Impossible weight blocked', 'coach', addReading, [nu, '2026-12-11', 900])
+await fails('Other coach cannot add a reading', 'coach2', addReading, [nu, '2026-12-12', 60])
+await fails('Associate cannot add an NU', 's1', addNu, [{ ...asha, mobile: '9811100002' }, null])
+await fails('NU cannot add an NU', 'n0', addNu, [{ ...asha, mobile: '9811100002' }, null])
+await fails('Logged-out cannot add an NU', null, addNu, [{ ...asha, mobile: '9811100002' }, null])
+await fails('Duplicate member mobile names the owner', 'coach2', addNu, [{ ...asha, mobile: '+91 98111 00001' }, null])
+await fails("Another coach's Reference cannot be taken", 'coach', addNu, [{ ...asha, mobile: '9876511111' }, null])
+await fails('A bad reading saves nothing', 'coach', addNu, [{ ...asha, mobile: '9811100003' }, { weight_kg: 900 }])
+check('...so that person was not half-added', (await as('admin', `select 1 from public.profiles where mobile = '9811100003'`)).length, 0)
+await as('coach2', addNu, [{ ...asha, full_name: 'Lead C', mobile: '9876511111' }, null])
+check('Own Reference becomes Converted', await as('coach2', `select status from public.prospects where mobile = '9876511111'`), [{ status: 'Converted' }])
+const editName = (who, id) => as(who, `update public.profiles set full_name = 'Asha R' where id = $1 returning 1`, [id])
+check('Coach edits own NU', (await editName('coach', nu)).length, 1)
+check('Other coach cannot edit', (await editName('coach2', nu)).length, 0)
+check('Coach cannot edit an Associate', (await editName('coach', ids.s1)).length, 0)
+await fails('Coach cannot promote by editing', 'coach', `update public.profiles set role = 'pu' where id = $1`, [nu])
+await fails('Other coach cannot delete', 'coach2', 'select public.delete_new_user($1)', [nu])
+await fails('Coach cannot delete an Associate', 'coach', 'select public.delete_new_user($1)', [ids.s1])
+await as('coach', 'select public.delete_new_user($1)', [nu])
+check('Delete removes the person and their history',
+  (await db.query('select (select count(*)::int from public.profiles where id = $1) p, (select count(*)::int from public.body_measurements where profile_id = $1) b', [nu])).rows, [{ p: 0, b: 0 }])
+await as('coach2', 'select public.delete_new_user($1)', [ids.n2])
+check('Deleting an NU with a login removes the login', (await db.query('select 1 from auth.users where id = $1', [ids.n2])).rows.length, 0)
 
 console.log(failures ? `\n${failures} FAILED` : '\nAll checks passed')
 process.exit(failures ? 1 : 0)

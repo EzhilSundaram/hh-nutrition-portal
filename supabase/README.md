@@ -1,7 +1,7 @@
 # Database setup (Supabase)
 
 The `migrations` folder holds the database design as SQL files, run in number order.
-Both files are safe to run again. They add only what is missing.
+All files are safe to run again, but if you re-run `0002`, re-run `0005` after it. They add only what is missing.
 
 | File | What it does |
 |---|---|
@@ -9,6 +9,7 @@ Both files are safe to run again. They add only what is missing.
 | `0002_visibility_rules.sql` | Turns on Row Level Security: who can see and change which rows |
 | `0003_table_permissions.sql` | Lets logged-in users reach the tables at all (rows are still filtered by 0002) |
 | `0004_unique_member_mobile.sql` | One member per mobile number, since members can sign in with it |
+| `0005_new_users_and_body_history.sql` | Coaches add, edit and delete their New Users; body parameters are kept as dated history |
 
 ## How to apply them
 

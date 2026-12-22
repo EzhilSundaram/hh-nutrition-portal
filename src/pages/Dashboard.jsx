@@ -8,11 +8,6 @@ import { useAuth } from '../context/useAuth'
 import { displayName, ROLE_LABELS } from '../lib/roles'
 
 const PLACEHOLDERS = {
-  coach: {
-    title: 'Coach workspace',
-    body: 'Client follow-ups, camps, and team activity will live here.',
-    icon: Users,
-  },
   associate: {
     title: 'Associate workspace',
     body: 'Referrals, parties, and the people you bring in will live here.',
@@ -82,24 +77,15 @@ export default function Dashboard() {
           ) : null}
         </section>
 
+        {['coach', 'super_admin'].includes(profile?.role) ? (
+          <LinkCard to="/new-users" title="New Users" icon={Sprout}>
+            Add people on a trial, book their programme, and track their body parameters over time.
+          </LinkCard>
+        ) : null}
         {profile?.role === 'super_admin' ? (
-          <Link
-            to="/members"
-            className="group flex items-center justify-between gap-4 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-pine-950/10 transition hover:ring-pine-700/40 sm:p-8"
-          >
-            <span className="flex items-start gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pine-800 text-white">
-                <Users className="size-5" aria-hidden="true" />
-              </span>
-              <span>
-                <span className="block font-display text-2xl font-medium text-pine-950">Members</span>
-                <span className="mt-1 block text-sm leading-6 text-muted">
-                  Invite people, see who has accepted, edit details, re-send invites, or remove access.
-                </span>
-              </span>
-            </span>
-            <ArrowRight className="size-5 shrink-0 text-pine-700 transition group-hover:translate-x-1" aria-hidden="true" />
-          </Link>
+          <LinkCard to="/members" title="Members" icon={Users}>
+            Invite people, see who has accepted, edit details, re-send invites, or remove access.
+          </LinkCard>
         ) : null}
 
         {placeholder ? (
@@ -118,5 +104,25 @@ function RolePlaceholder({ title, body, icon: Icon }) {
       <h2 className="mt-4 font-display text-2xl font-medium text-pine-950">{title}</h2>
       <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">{body}</p>
     </section>
+  )
+}
+
+function LinkCard({ to, title, icon: Icon, children }) {
+  return (
+    <Link
+      to={to}
+      className="group flex items-center justify-between gap-4 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-pine-950/10 transition hover:ring-pine-700/40 sm:p-8"
+    >
+      <span className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pine-800 text-white">
+          <Icon className="size-5" aria-hidden="true" />
+        </span>
+        <span>
+          <span className="block font-display text-2xl font-medium text-pine-950">{title}</span>
+          <span className="mt-1 block text-sm leading-6 text-muted">{children}</span>
+        </span>
+      </span>
+      <ArrowRight className="size-5 shrink-0 text-pine-700 transition group-hover:translate-x-1" aria-hidden="true" />
+    </Link>
   )
 }

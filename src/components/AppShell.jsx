@@ -9,6 +9,7 @@ import { displayName } from '../lib/roles'
 
 const NAV = [
   { to: '/dashboard', label: 'Dashboard' },
+  { to: '/new-users', label: 'New Users', roles: ['coach', 'super_admin'] },
   { to: '/members', label: 'Members', roles: ['super_admin'] },
 ]
 
@@ -36,16 +37,16 @@ export default function AppShell({ children, wide = false }) {
     <div className="min-h-svh bg-sand-50">
       <header className="sticky top-0 z-20 border-b border-pine-950/10 bg-sand-50/90 backdrop-blur">
         <div className={`mx-auto flex ${width} flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6`}>
-          <div className="flex items-center gap-6">
+          <div className="contents sm:flex sm:items-center sm:gap-6">
             <Brand compact />
             {links.length > 1 ? (
-              <nav aria-label="Main" className="flex gap-1">
+              <nav aria-label="Main" className="order-last flex w-full gap-1 sm:order-none sm:w-auto">
                 {links.map((item) => (
                   <NavLink
                     key={item.to}
                     to={item.to}
                     className={({ isActive }) =>
-                      `rounded-xl px-3 py-2 text-sm font-semibold transition ${
+                      `rounded-xl px-3 py-2 text-sm font-semibold whitespace-nowrap transition ${
                         isActive ? 'bg-pine-100 text-pine-900' : 'text-muted hover:bg-white hover:text-pine-900'
                       }`
                     }

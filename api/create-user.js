@@ -110,7 +110,9 @@ export default async function handler(req, res) {
         return fail(
           res,
           400,
-          `Mobile ${mobile} already belongs to ${owner.full_name} (${owner.email}). To re-send their invite, use that email.`,
+          owner.email
+            ? `Mobile ${mobile} already belongs to ${owner.full_name} (${owner.email}). To re-send their invite, use that email.`
+            : `Mobile ${mobile} already belongs to ${owner.full_name}, who was added without a login.`,
         )
       }
     }

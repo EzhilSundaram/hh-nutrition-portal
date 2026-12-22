@@ -5,6 +5,8 @@ import Dashboard from './pages/Dashboard'
 import ForgotPassword from './pages/ForgotPassword'
 import Login from './pages/Login'
 import Members from './pages/Members'
+import NewUserHistory from './pages/NewUserHistory'
+import NewUsers from './pages/NewUsers'
 import SetPassword from './pages/SetPassword'
 
 function HomeRedirect() {
@@ -42,6 +44,22 @@ export default function App() {
         element={
           <RequireAuth roles={['super_admin']}>
             <Members />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/new-users"
+        element={
+          <RequireAuth roles={['coach', 'super_admin']}>
+            <NewUsers />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/new-users/:id"
+        element={
+          <RequireAuth roles={['coach', 'super_admin']}>
+            <NewUserHistory />
           </RequireAuth>
         }
       />
