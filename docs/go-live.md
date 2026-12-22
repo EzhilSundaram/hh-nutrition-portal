@@ -91,13 +91,40 @@ database and login traffic to `app.hhnutritioncenter.in/supabase/…`, and Verce
 Supabase from outside India. This is configured in `vercel.json`. Members never need to reach
 `supabase.co` themselves.
 
-## Not working yet: invite and reset emails
+## 6. Email links on your own domain
 
-Signing in works. Emails (invites, Forgot password) need two more pieces before members rely on them:
+Supabase's standard email links go through `….supabase.co`, which some Indian internet
+providers block, so members would see "This link is no longer valid". Point the links
+straight at the portal instead. The portal then confirms them through `/supabase`.
 
-1. **A proper email sender (SMTP).** Supabase's built-in sender only mails your Supabase team
-   members, a few per hour.
-2. **Email links on your own domain.** Supabase's default email links point at `supabase.co`,
-   which the same internet providers block.
+In Supabase, go to **Authentication → Emails → Templates**.
 
-Until then, create test logins in the Supabase dashboard (see `docs/phase-1-testing.md`).
+**Invite user** template. Replace the whole **Body** (Source) with:
+
+```html
+<h2>You're invited to H&H NutriPulse</h2>
+<p>H&H Nutrition Center has created your member account.</p>
+<p><a href="{{ .SiteURL }}/set-password?token_hash={{ .TokenHash }}&type=invite">Accept invitation and set your password</a></p>
+<p>This link works once and expires in 24 hours.</p>
+```
+
+**Reset password** template. Replace the whole **Body** with:
+
+```html
+<h2>Reset your H&H NutriPulse password</h2>
+<p>Someone asked to reset the password for this account. If it was you:</p>
+<p><a href="{{ .SiteURL }}/set-password?token_hash={{ .TokenHash }}&type=recovery">Choose a new password</a></p>
+<p>If you didn't ask for this, you can ignore this email.</p>
+```
+
+Click **Save** on each. The **Site URL** (step 4) must be `https://app.hhnutritioncenter.in`,
+because `{{ .SiteURL }}` fills that in.
+
+**To re-send an invite**, fill in the Invite form again with the same email. If the person
+already has an account, the portal only sends a fresh email and leaves their role and details unchanged.
+
+## Email sender
+
+Invites are sent from your own address through the SMTP settings under
+**Authentication → Emails → SMTP Settings**. Supabase's built-in sender (used when SMTP is off)
+only mails your Supabase team members, a few per hour.

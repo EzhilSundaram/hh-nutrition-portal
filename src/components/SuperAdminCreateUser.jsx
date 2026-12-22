@@ -157,7 +157,8 @@ export default function SuperAdminCreateUser() {
         throw new Error(await readError(response))
       }
 
-      setSuccess(`Invite sent to ${values.email.trim().toLowerCase()}.`)
+      const body = await response.json().catch(() => ({}))
+      setSuccess(body.message || `Invite sent to ${values.email.trim().toLowerCase()}.`)
       setValues(EMPTY)
     } catch (error) {
       setFormError(error.message || 'Could not create the user.')

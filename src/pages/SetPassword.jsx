@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { LoaderCircle } from 'lucide-react'
 import AuthShell from '../components/AuthShell'
@@ -22,6 +22,15 @@ function validate(password, confirm) {
   return errors
 }
 
+// Email links come straight to this page on our own domain:
+//   /set-password?token_hash=…&type=invite     (invite email)
+//   /set-password?token_hash=…&type=recovery   (Forgot password email)
+// The page confirms the token through /supabase, so nobody's browser has to
+// reach *.supabase.co (blocked by some Indian internet providers).
+const initialParams = new URLSearchParams(window.location.search)
+const tokenHash = initialParams.get('token_hash')
+const otpType = initialParams.get('type') === 'recovery' ? 'recovery' : 'invite'
+
 export default function SetPassword() {
   const { user, loading } = useAuth()
   const navigate = useNavigate()
@@ -30,15 +39,30 @@ export default function SetPassword() {
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const inviteError = linkError()
-  // Reset links (from "Forgot password?") carry ?reset=1; invite links don't.
-  const isReset = new URLSearchParams(window.location.search).get('reset') === '1'
+  const [verifying, setVerifying] = useState(Boolean(tokenHash))
+  const [verifyError, setVerifyError] = useState('')
+  const verifyStarted = useRef(false)
+  const inviteError = linkError() || verifyError
+  const isReset =
+    otpType === 'recovery' || new URLSearchParams(window.location.search).get('reset') === '1'
 
   useEffect(() => {
     document.title = 'Set password · H&H NutriPulse'
   }, [])
 
-  if (loading) return <FullScreenLoader label="Opening your invite…" />
+  useEffect(() => {
+    // A token works once, so never send it twice (React may run effects twice in development).
+    if (!tokenHash || verifyStarted.current) return
+    verifyStarted.current = true
+    supabase.auth.verifyOtp({ token_hash: tokenHash, type: otpType }).then(({ error }) => {
+      if (error) setVerifyError(error.message)
+      // Take the token out of the address bar so a refresh doesn't reuse it.
+      window.history.replaceState(null, '', `/set-password${otpType === 'recovery' ? '?reset=1' : ''}`)
+      setVerifying(false)
+    })
+  }, [])
+
+  if (loading || verifying) return <FullScreenLoader label="Opening your link…" />
 
   if (!user || inviteError) {
     return (

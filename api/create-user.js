@@ -69,18 +69,43 @@ export default async function handler(req, res) {
     if (!email?.trim()) return fail(res, 400, 'Email is required.')
     if (!ROLES.includes(role)) return fail(res, 400, 'Choose a valid role.')
 
-    // 3. Create the login and send the "set your password" email.
-    const { data: invited, error: inviteErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(
-      email.trim().toLowerCase(),
-      { redirectTo: `${SITE_URL}/set-password`, data: { full_name, role } },
-    )
+    const address = email.trim().toLowerCase()
+
+    // 3a. Already a member? Then only re-send the email; keep their profile as it is.
+    const { data: existing, error: existingErr } = await supabaseAdmin
+      .from('profiles')
+      .select('id, full_name, role')
+      .ilike('email', address)
+      .maybeSingle()
+    if (existingErr) return fail(res, 500, `Could not check for an existing member: ${existingErr.message}`)
+    if (existing) {
+      const { error: resendErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(address, {
+        redirectTo: `${SITE_URL}/set-password`,
+      })
+      if (resendErr) {
+        return fail(
+          res,
+          400,
+          `${existing.full_name} already has an account (${resendErr.message}). If they've set a password, they can use "Forgot password?" on the sign-in page.`,
+        )
+      }
+      return res.status(200).json({
+        message: `${existing.full_name} already has an account, so a fresh invite email was sent. Their role and details were not changed.`,
+      })
+    }
+
+    // 3b. New member: create the login and send the "set your password" email.
+    const { data: invited, error: inviteErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(address, {
+      redirectTo: `${SITE_URL}/set-password`,
+      data: { full_name, role },
+    })
     if (inviteErr) return fail(res, 400, `Invite failed: ${inviteErr.message}`)
 
     // 4. Save the profile with role and referrer.
     const { error: profileErr } = await supabaseAdmin.from('profiles').insert({
       id: invited.user.id,
       full_name: full_name.trim(),
-      email: email.trim().toLowerCase(),
+      email: address,
       mobile,
       role,
       referred_by_id: referred_by_id || caller.id,
@@ -90,8 +115,10 @@ export default async function handler(req, res) {
       business_interest,
     })
     if (profileErr) {
-      // Don't leave a login without a profile behind.
-      await supabaseAdmin.auth.admin.deleteUser(invited.user.id)
+      // Don't leave a just-created login without a profile behind.
+      // (Never delete an older login that merely lacked a profile.)
+      const justCreated = Date.now() - new Date(invited.user.created_at).getTime() < 5 * 60 * 1000
+      if (justCreated) await supabaseAdmin.auth.admin.deleteUser(invited.user.id)
       return fail(res, 400, `Could not save the profile: ${profileErr.message}`)
     }
 
