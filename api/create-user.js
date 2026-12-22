@@ -94,7 +94,26 @@ export default async function handler(req, res) {
       })
     }
 
-    // 3b. New member: create the login and send the "set your password" email.
+    // 3b. Each mobile number belongs to one member. Check before creating anything,
+    //     so no login is made and no email is sent for a duplicate.
+    const mobileKey = String(mobile ?? '').replace(/\D/g, '').slice(-10)
+    if (mobileKey.length === 10) {
+      const { data: withMobile, error: mobileErr } = await supabaseAdmin
+        .from('profiles')
+        .select('full_name, email, mobile')
+        .not('mobile', 'is', null)
+      if (mobileErr) return fail(res, 500, `Could not check the mobile number: ${mobileErr.message}`)
+      const owner = withMobile.find((p) => p.mobile.replace(/\D/g, '').slice(-10) === mobileKey)
+      if (owner) {
+        return fail(
+          res,
+          400,
+          `Mobile ${mobile} already belongs to ${owner.full_name} (${owner.email}). To re-send their invite, use that email.`,
+        )
+      }
+    }
+
+    // 3c. New member: create the login and send the "set your password" email.
     const { data: invited, error: inviteErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(address, {
       redirectTo: `${SITE_URL}/set-password`,
       data: { full_name, role },
