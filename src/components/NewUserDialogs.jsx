@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import Modal from './Modal'
 import { Alert, Field } from './FormControls'
@@ -8,17 +8,22 @@ import {
   ageFrom,
   bmiFrom,
   deleteNewUser,
+  deleteNote,
   deleteReading,
+  enableLogin,
   ENTERED_MEASURES,
   formatDay,
+  listCounsellors,
   parseReading,
   PROGRAMS,
+  saveCounselling,
+  saveNote,
   saveReading,
   today,
   updateNewUser,
   validateDetails,
 } from '../lib/new-users'
-import { ACQUISITION_METHODS, PROFESSION_SUGGESTIONS } from '../lib/roles'
+import { ACQUISITION_METHODS, PROFESSION_SUGGESTIONS, ROLE_LABELS } from '../lib/roles'
 
 // What the coach sees for each box, in English and Tamil.
 const LABELS = {
@@ -29,6 +34,8 @@ const LABELS = {
   date_of_birth: 'Date of birth · பிறந்த தேதி',
   walked_in_on: 'Date walked in · வந்த தேதி',
   booked_program: 'Booked for · திட்டம்',
+  counselled_by_id: 'Counselled by · ஆலோசனை வழங்கியவர்',
+  counsellor_recommendation: 'Recommendation · பரிந்துரை',
 }
 const READING_LABELS = Object.fromEntries(ENTERED_MEASURES.map((m) => [m.key, `${m.label} · ${m.ta}`]))
 
@@ -88,6 +95,61 @@ function Select({ id, label, error, options, ...props }) {
   )
 }
 
+function TextArea({ id, label, error, hint, ...props }) {
+  return (
+    <Field id={id} label={label} error={error} hint={hint}>
+      <textarea
+        id={id}
+        className="field min-h-24 resize-y"
+        maxLength={2000}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+        {...props}
+      />
+    </Field>
+  )
+}
+
+/** Choose the counsellor from all Coaches, Associates and Super Admins, and write what they recommend. */
+function CounsellingFields({ personId, counsellorId, recommendation, onCounsellor, onRecommendation, lockCounsellor = false }) {
+  const [choices, setChoices] = useState(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    listCounsellors()
+      .then((rows) => active && setChoices(rows))
+      .catch((err) => active && setError(err.message))
+    return () => {
+      active = false
+    }
+  }, [])
+
+  return (
+    <div className="space-y-4">
+      <Field id="nu-counsellor" label={LABELS.counselled_by_id} error={error}>
+        <select id="nu-counsellor" className="field" value={choices ? counsellorId : ''} onChange={onCounsellor} disabled={!choices || lockCounsellor}>
+          <option value="">{choices || error ? 'Not chosen' : 'Loading…'}</option>
+          {choices
+            ?.filter((c) => c.id !== personId)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.full_name || 'Unnamed'} ({ROLE_LABELS[c.role]})
+              </option>
+            ))}
+        </select>
+      </Field>
+      <TextArea
+        id="nu-recommendation"
+        label={LABELS.counsellor_recommendation}
+        hint="They will see this when they sign in."
+        value={recommendation}
+        onChange={onRecommendation}
+      />
+    </div>
+  )
+}
+
 /** The body-parameter boxes, with BMI worked out as you type. */
 function ReadingFields({ values, errors, onChange }) {
   const bmi = bmiFrom(values.height_cm, values.weight_kg)
@@ -126,6 +188,8 @@ export function NewUserDialog({ person, onClose, onSaved }) {
     date_of_birth: person?.date_of_birth ?? '',
     walked_in_on: person ? (person.walked_in_on ?? '') : today(),
     booked_program: person?.booked_program ?? '',
+    counselled_by_id: person?.counselled_by_id ?? '',
+    counsellor_recommendation: person?.counsellor_recommendation ?? '',
   })
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
@@ -212,6 +276,18 @@ export function NewUserDialog({ person, onClose, onSaved }) {
           <TextInput id="nu-walked" label={LABELS.walked_in_on} type="date" max={today()} value={values.walked_in_on} onChange={update('walked_in_on')} error={errors.walked_in_on} />
           <Select id="nu-program" label={LABELS.booked_program} options={PROGRAMS} value={values.booked_program} onChange={update('booked_program')} error={errors.booked_program} />
         </div>
+        <fieldset className="border-t border-pine-950/10 pt-5">
+          <legend className="float-left mb-4 w-full font-display text-xl font-medium text-pine-950">Counselling</legend>
+          <div className="clear-both">
+            <CounsellingFields
+              personId={person?.id}
+              counsellorId={values.counselled_by_id}
+              recommendation={values.counsellor_recommendation}
+              onCounsellor={update('counselled_by_id')}
+              onRecommendation={update('counsellor_recommendation')}
+            />
+          </div>
+        </fieldset>
         {person ? null : (
           <fieldset className="border-t border-pine-950/10 pt-5">
             <legend className="float-left w-full font-display text-xl font-medium text-pine-950">Body parameters</legend>
@@ -332,7 +408,7 @@ export function DeleteNewUserDialog({ person, onClose, onDeleted }) {
       onClose={onClose}
       onDone={() => onDeleted(`${person.full_name} was deleted.`)}
     >
-      This permanently removes <strong>{person.full_name}</strong> and all their body-parameter history.{' '}
+      This permanently removes <strong>{person.full_name}</strong>, all their body-parameter history and notes, and their login if they have one.{' '}
       <strong>This can't be undone.</strong>
     </ConfirmDelete>
   )
@@ -347,7 +423,116 @@ export function DeleteReadingDialog({ reading, onClose, onDeleted }) {
       onClose={onClose}
       onDone={() => onDeleted(`Reading for ${day} deleted.`)}
     >
-      This removes the reading from <strong>{day}</strong>. <strong>This can't be undone.</strong>
+      This removes the reading from <strong>{day}</strong> and any notes on it. <strong>This can't be undone.</strong>
     </ConfirmDelete>
+  )
+}
+
+export function DeleteNoteDialog({ note, onClose, onDeleted }) {
+  return (
+    <ConfirmDelete title="Delete this note?" action={() => deleteNote(note.id)} onClose={onClose} onDone={() => onDeleted('Note deleted.')}>
+      “{note.note}” <strong>This can't be undone.</strong>
+    </ConfirmDelete>
+  )
+}
+
+/** A small one-form dialog: runs `action`, then `onSaved(message)`. */
+function FormDialog({ title, description, label, busyLabel, action, onClose, onSaved, children }) {
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    try {
+      onSaved(await action())
+    } catch (err) {
+      setError(err.message)
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal title={title} description={description} onClose={onClose} busy={saving} size="sm">
+      <form className="space-y-5" onSubmit={handleSubmit} noValidate>
+        {children}
+        {error ? <Alert>{error}</Alert> : null}
+        <Buttons saving={saving} label={label} busyLabel={busyLabel} onClose={onClose} />
+      </form>
+    </Modal>
+  )
+}
+
+/** Add or edit a note on one reading day. */
+export function NoteDialog({ reading, note, onClose, onSaved }) {
+  const [text, setText] = useState(note?.note ?? '')
+  return (
+    <FormDialog
+      title={note ? 'Edit your note' : 'Add a recommendation or note'}
+      description={`For the reading on ${formatDay(reading.measured_on)}`}
+      label="Save note"
+      busyLabel="Saving…"
+      onClose={onClose}
+      onSaved={onSaved}
+      action={async () => {
+        if (!text.trim()) throw new Error('Write something first.')
+        await saveNote(reading.id, note?.id, text.trim())
+        return 'Note saved.'
+      }}
+    >
+      <TextArea id="note-text" label="Note · குறிப்பு" hint="They will see this, with your name." value={text} onChange={(e) => setText(e.target.value)} />
+    </FormDialog>
+  )
+}
+
+export function CounsellingDialog({ person, canChoose, onClose, onSaved }) {
+  const [counsellorId, setCounsellorId] = useState(person.counselled_by_id ?? '')
+  const [recommendation, setRecommendation] = useState(person.counsellor_recommendation ?? '')
+  return (
+    <FormDialog
+      title="Counselling"
+      description={person.full_name}
+      label="Save"
+      busyLabel="Saving…"
+      onClose={onClose}
+      onSaved={onSaved}
+      action={async () => {
+        await saveCounselling(person.id, counsellorId, recommendation)
+        return 'Counselling saved.'
+      }}
+    >
+      <CounsellingFields
+        personId={person.id}
+        counsellorId={counsellorId}
+        recommendation={recommendation}
+        onCounsellor={(e) => setCounsellorId(e.target.value)}
+        onRecommendation={(e) => setRecommendation(e.target.value)}
+        lockCounsellor={!canChoose}
+      />
+    </FormDialog>
+  )
+}
+
+/** Turn on a portal login, or re-send the email if it is already on. */
+export function LoginDialog({ person, onClose, onSaved }) {
+  const [email, setEmail] = useState(person.email ?? '')
+  return (
+    <FormDialog
+      title={person.email ? 'Portal login' : `Enable login for ${person.full_name}`}
+      description={person.email ? person.full_name : undefined}
+      label={person.email ? 'Send email again' : 'Enable login'}
+      busyLabel="Sending…"
+      onClose={onClose}
+      onSaved={onSaved}
+      action={async () => (await enableLogin(person.id, email)).message}
+    >
+      <p className="text-sm leading-6 text-ink">
+        {person.email
+          ? "Sends the link again. If they haven't joined yet, you can also correct the email here."
+          : 'We email them a link to choose a password. After that they sign in with their email or mobile number, and see their own readings, notes and recommendation.'}
+      </p>
+      <TextInput id="login-email" label="Their email · மின்னஞ்சல்" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+    </FormDialog>
   )
 }

@@ -28,11 +28,11 @@ await db.exec(`
   create policy "old open rule" on public.profiles for select using (true);
 `)
 
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 // run twice to prove re-runnable
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 
@@ -209,6 +209,59 @@ check('Delete removes the person and their history',
   (await db.query('select (select count(*)::int from public.profiles where id = $1) p, (select count(*)::int from public.body_measurements where profile_id = $1) b', [nu])).rows, [{ p: 0, b: 0 }])
 await as('coach2', 'select public.delete_new_user($1)', [ids.n2])
 check('Deleting an NU with a login removes the login', (await db.query('select 1 from auth.users where id = $1', [ids.n2])).rows.length, 0)
+
+// --- Counsellor, weekly readings for all roles, and notes (0007) ---
+const [{ id: bina }] = await as('coach', addNu, [{ ...asha, full_name: 'Bina', mobile: '9811100009', counselled_by_id: ids.coach2, counsellor_recommendation: 'Two shakes a day' }, { weight_kg: 70 }])
+ids.bina = bina; nameOf[bina] = 'bina'
+check('Counsellor from another team sees the person they counsel', (await visible('coach2')).includes('bina'), true)
+check('...but nobody else from that team', (await visible('coach2')).filter((n) => ['coach', 's1', 'x', 'p1', 'n0'].includes(n)), [])
+check('New User sees own recommendation', await as('bina', 'select counsellor_recommendation r from public.profiles'), [{ r: 'Two shakes a day' }])
+check('New User sees counsellor name only', await as('bina', 'select * from public.person_contacts($1)', [bina]),
+  [{ referrer_name: 'coach', referrer_role: 'coach', counsellor_name: 'coach2', counsellor_role: 'coach' }])
+check('No contacts for people you cannot see', await as('bina', 'select * from public.person_contacts($1)', [ids.s1]), [])
+check('New User gets no counsellor list', await as('bina', 'select * from public.counsellor_choices()'), [])
+check('Coach gets the counsellor list, leaders only',
+  (await as('coach', 'select full_name from public.counsellor_choices()')).map((r) => r.full_name), ['admin', 'coach', 'coach2', 's1', 'x', 'y'])
+await fails('New User cannot write own recommendation', 'bina', `update public.profiles set counsellor_recommendation = 'x' where id = $1`, [bina])
+await fails('New User cannot choose own counsellor', 'bina', 'select public.save_counselling($1, $2, $3)', [bina, ids.s1, 'Two shakes a day'])
+await as('coach2', 'select public.save_counselling($1, $2, $3)', [bina, ids.coach2, 'Three shakes'])
+check('Counsellor updates the recommendation', await as('bina', 'select counsellor_recommendation r from public.profiles'), [{ r: 'Three shakes' }])
+await fails('Counsellor cannot hand over to someone else', 'coach2', 'select public.save_counselling($1, $2, $3)', [bina, ids.s1, 'Three shakes'])
+await fails('Outsider cannot touch counselling', 'y', 'select public.save_counselling($1, $2, $3)', [bina, ids.y, 'x'])
+await fails('A PU cannot be the counsellor', 'coach', 'select public.save_counselling($1, $2, $3)', [bina, ids.p1, 'x'])
+check('Counsellor cannot edit other details', (await editName('coach2', bina)).length, 0)
+
+const reading = (who, id, day = '2026-12-15') => as(who, addReading, [id, day, 65])
+check('Coach records for an Associate they referred', (await reading('coach', ids.s1)).length, 1)
+check('Associate records for their PU', (await reading('s1', ids.p1)).length, 1)
+check('Coach records own reading', (await reading('coach', ids.coach)).length, 1)
+check('Super Admin records for a Coach', (await reading('admin', ids.coach2)).length, 1)
+await fails('PU cannot record own reading', 'p1', addReading, [ids.p1, '2026-12-16', 60])
+await fails('New User cannot record own reading', 'bina', addReading, [bina, '2026-12-16', 60])
+await fails('Counsellor cannot record readings', 'coach2', addReading, [bina, '2026-12-16', 60])
+await fails('Associate cannot record for their Coach', 's1', addReading, [ids.coach, '2026-12-16', 60])
+check('PU sees only own readings', (await as('p1', 'select profile_id from public.body_measurements')).map((r) => nameOf[r.profile_id]), ['p1'])
+
+const [{ id: binaDay }] = await as('bina', 'select id from public.body_measurements')
+const [{ id: p1Day }] = await as('p1', 'select id from public.body_measurements')
+const addNote = 'insert into public.body_notes(measurement_id, note) values ($1, $2) returning id, author_name'
+check('Counsellor adds a note', (await as('coach2', addNote, [binaDay, 'Drink more water']))[0].author_name, 'coach2')
+check('Author cannot be faked', await as('coach', `insert into public.body_notes(measurement_id, note, author_id, author_name) values ($1, 'Good', $2, 'admin') returning author_name, author_id = $3 mine`, [binaDay, ids.admin, ids.coach]), [{ author_name: 'coach', mine: true }])
+check('New User reads both notes with names', (await as('bina', 'select author_name, note from public.body_notes order by author_name')), [{ author_name: 'coach', note: 'Good' }, { author_name: 'coach2', note: 'Drink more water' }])
+await fails('New User cannot add a note to own reading', 'bina', addNote, [binaDay, 'hi'])
+await fails('Outsider cannot add a note', 's1', addNote, [binaDay, 'hi'])
+check('Outsider sees no notes', await as('s1', 'select note from public.body_notes'), [])
+check('Coach adds a note two levels down', (await as('coach', addNote, [p1Day, 'Well done'])).length, 1)
+check("Cannot edit someone else's note", (await as('coach', `update public.body_notes set note = 'x' where author_id = $1 returning 1`, [ids.coach2])).length, 0)
+check("Cannot delete someone else's note", (await as('bina', 'delete from public.body_notes returning 1')).length, 0)
+check('Author edits own note', (await as('coach', `update public.body_notes set note = 'Great' where note = 'Good' returning note`)), [{ note: 'Great' }])
+await fails('Logged-out sees no notes', null, 'select * from public.body_notes')
+await db.query('delete from public.prospects where logged_by_id = $1', [ids.coach2])
+await db.query('delete from public.profiles where id = $1', [ids.coach2])
+check('Notes stay when their author is deleted', await as('bina', `select author_name, author_id from public.body_notes where note like 'Drink%'`), [{ author_name: 'coach2', author_id: null }])
+check('...and the counsellor becomes blank', await as('bina', 'select counselled_by_id c from public.profiles'), [{ c: null }])
+await as('coach', 'select public.delete_new_user($1)', [bina])
+check('Deleting the person removes their notes', (await db.query('select count(*)::int n from public.body_notes')).rows, [{ n: 1 }])
 
 console.log(failures ? `\n${failures} FAILED` : '\nAll checks passed')
 process.exit(failures ? 1 : 0)

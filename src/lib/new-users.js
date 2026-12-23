@@ -1,3 +1,4 @@
+import { callApi } from './api'
 import { supabase } from './supabase'
 import { parseLoginId } from './login-id'
 import { ENTERED_MEASURES } from './measures'
@@ -60,7 +61,7 @@ export function validateDetails(values) {
 function explain(error) {
   const text = `${error.message ?? ''} ${error.details ?? ''}`
   if (['42P01', '42703', 'PGRST200', 'PGRST202', 'PGRST204', 'PGRST205'].includes(error.code)) {
-    return 'This page needs a database update: run 0005_new_users_and_body_history.sql in Supabase, then refresh.'
+    return 'This page needs a database update: run 0007_counselling_and_notes.sql in Supabase, then refresh.'
   }
   if (text.includes('body_measurements_one_per_day')) {
     return 'There is already a reading for this date. Edit that one, or choose another date.'
@@ -76,7 +77,7 @@ async function run(query) {
 }
 
 const FIELDS =
-  'id, full_name, mobile, role, referred_by_id, acquisition_method, profession, date_of_birth, walked_in_on, booked_program, created_at'
+  'id, full_name, email, mobile, role, referred_by_id, acquisition_method, profession, date_of_birth, walked_in_on, booked_program, counselled_by_id, counsellor_recommendation, created_at'
 const HISTORY = 'body_measurements!body_measurements_profile_id_fkey'
 
 /** Adds each person's referrer (name and role), where the signed-in person may see them. */
@@ -87,33 +88,43 @@ async function withReferrers(people) {
   return people.map((p) => ({ ...p, referrer: byId.get(p.referred_by_id) ?? null }))
 }
 
-/** Every New User the signed-in person may see, with their latest reading. */
-export async function listNewUsers() {
-  const people = await run(
-    supabase
-      .from('profiles')
-      .select(`${FIELDS}, latest:${HISTORY}(measured_on, weight_kg, bmi)`)
-      .eq('role', 'nu')
-      .order('created_at', { ascending: false })
-      .order('measured_on', { referencedTable: 'latest', ascending: false })
-      .limit(1, { referencedTable: 'latest' }),
-  )
-  return withReferrers(people)
+/** Everyone the signed-in person may see (or only one role), with their latest reading. */
+export async function listPeople(role) {
+  let query = supabase
+    .from('profiles')
+    .select(`${FIELDS}, latest:${HISTORY}(measured_on, weight_kg, bmi)`)
+    .order('created_at', { ascending: false })
+    .order('measured_on', { referencedTable: 'latest', ascending: false })
+    .limit(1, { referencedTable: 'latest' })
+  if (role) query = query.eq('role', role)
+  return withReferrers(await run(query))
+}
+export const listNewUsers = () => listPeople('nu')
+
+/** One person with all readings (newest first) and their notes. Null if not found or not visible. */
+export async function getPerson(id) {
+  const [person, contacts, canRecord] = await Promise.all([
+    run(
+      supabase
+        .from('profiles')
+        .select(`${FIELDS}, readings:${HISTORY}(*, notes:body_notes(*))`)
+        .eq('id', id)
+        .order('measured_on', { referencedTable: 'readings', ascending: false })
+        .maybeSingle(),
+    ),
+    run(supabase.rpc('person_contacts', { target: id })),
+    run(supabase.rpc('can_record_body', { target: id })),
+  ])
+  if (!person) return null
+  for (const r of person.readings) r.notes.sort((a, b) => a.created_at.localeCompare(b.created_at))
+  return { ...person, ...contacts?.[0], can_record: canRecord === true }
 }
 
-/** One New User with all readings, newest first. Null if not found or not visible. */
-export async function getNewUser(id) {
-  const person = await run(
-    supabase
-      .from('profiles')
-      .select(`${FIELDS}, readings:${HISTORY}(*)`)
-      .eq('id', id)
-      .eq('role', 'nu')
-      .order('measured_on', { referencedTable: 'readings', ascending: false })
-      .maybeSingle(),
-  )
-  return person ? (await withReferrers([person]))[0] : null
+/** Days since the last reading, or null if there is none. Readings are taken weekly. */
+export function daysSince(day, on = today()) {
+  return day ? Math.round((Date.parse(on) - Date.parse(day)) / 86_400_000) : null
 }
+export const isDue = (latest) => !latest || daysSince(latest.measured_on) >= 7
 
 const cleanDetails = (v) => ({
   full_name: v.full_name.trim(),
@@ -123,6 +134,8 @@ const cleanDetails = (v) => ({
   date_of_birth: v.date_of_birth || null,
   walked_in_on: v.walked_in_on,
   booked_program: v.booked_program,
+  counselled_by_id: v.counselled_by_id || null,
+  counsellor_recommendation: v.counsellor_recommendation.trim() || null,
 })
 
 export const addNewUser = (details, reading) =>
@@ -150,3 +163,22 @@ export const saveReading = (profileId, readingId, values) =>
 
 export const deleteReading = (id) =>
   one(supabase.from('body_measurements').delete().eq('id', id).select('id'), NOT_ALLOWED)
+
+/** Coaches, Associates and Super Admins who can be chosen as the counsellor. */
+export const listCounsellors = () => run(supabase.rpc('counsellor_choices'))
+
+export const saveCounselling = (id, counsellorId, recommendation) =>
+  run(supabase.rpc('save_counselling', { target: id, p_counsellor: counsellorId || null, p_recommendation: recommendation }))
+
+export const saveNote = (readingId, noteId, note) =>
+  one(
+    noteId
+      ? supabase.from('body_notes').update({ note }).eq('id', noteId).select('id')
+      : supabase.from('body_notes').insert({ measurement_id: readingId, note }).select('id'),
+    NOT_ALLOWED,
+  )
+
+export const deleteNote = (id) => one(supabase.from('body_notes').delete().eq('id', id).select('id'), NOT_ALLOWED)
+
+/** Creates their login, or re-sends the email if they already have one. */
+export const enableLogin = (id, email) => callApi('/api/new-user-login', { method: 'POST', body: { id, email } })

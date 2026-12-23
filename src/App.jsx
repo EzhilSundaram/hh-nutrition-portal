@@ -5,8 +5,9 @@ import Dashboard from './pages/Dashboard'
 import ForgotPassword from './pages/ForgotPassword'
 import Login from './pages/Login'
 import Members from './pages/Members'
-import NewUserHistory from './pages/NewUserHistory'
 import NewUsers from './pages/NewUsers'
+import PersonProgress from './pages/PersonProgress'
+import Readings from './pages/Readings'
 import SetPassword from './pages/SetPassword'
 
 function HomeRedirect() {
@@ -59,7 +60,31 @@ export default function App() {
         path="/new-users/:id"
         element={
           <RequireAuth roles={['coach', 'super_admin']}>
-            <NewUserHistory />
+            <PersonProgress backTo="/new-users" backLabel="New Users" />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/readings"
+        element={
+          <RequireAuth roles={['associate', 'coach', 'super_admin']}>
+            <Readings />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/readings/:id"
+        element={
+          <RequireAuth roles={['associate', 'coach', 'super_admin']}>
+            <PersonProgress backTo="/readings" backLabel="Weekly readings" />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/my-progress"
+        element={
+          <RequireAuth>
+            <PersonProgress />
           </RequireAuth>
         }
       />

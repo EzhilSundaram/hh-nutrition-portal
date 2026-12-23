@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, KeyRound, LoaderCircle, MessageSquarePlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import { Alert } from '../components/FormControls'
-import { DeleteNewUserDialog, DeleteReadingDialog, NewUserDialog, ReadingDialog } from '../components/NewUserDialogs'
+import {
+  CounsellingDialog,
+  DeleteNewUserDialog,
+  DeleteNoteDialog,
+  DeleteReadingDialog,
+  LoginDialog,
+  NewUserDialog,
+  NoteDialog,
+  ReadingDialog,
+} from '../components/NewUserDialogs'
+import RoleBadge from '../components/RoleBadge'
 import { useAuth } from '../context/useAuth'
-import { ageFrom, formatDay, getNewUser, MEASURES } from '../lib/new-users'
+import { ageFrom, formatDay, getPerson, MEASURES } from '../lib/new-users'
 import { ROLE_LABELS } from '../lib/roles'
 
 /** Difference from an earlier value, e.g. "+1.2" or "−2", or null if either is missing. */
@@ -16,10 +26,15 @@ function change(now, before) {
   return `${diff > 0 ? '+' : '−'}${Math.abs(diff)}`
 }
 
-export default function NewUserHistory() {
-  const { id } = useParams()
-  const navigate = useNavigate()
+const withRole = (name, role) => (name ? `${name} (${ROLE_LABELS[role] ?? 'Member'})` : '—')
+
+/** One person's body readings, notes and recommendation. Without an id in the address, your own. */
+export default function PersonProgress({ backTo, backLabel }) {
   const { user, profile } = useAuth()
+  const params = useParams()
+  const id = params.id ?? user.id
+  const isSelf = id === user.id
+  const navigate = useNavigate()
   const [person, setPerson] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -28,10 +43,10 @@ export default function NewUserHistory() {
 
   const load = useCallback(
     () =>
-      getNewUser(id)
+      getPerson(id)
         .then((row) => {
           setPerson(row)
-          setLoadError(row ? '' : "This New User wasn't found, or you don't have access to them.")
+          setLoadError(row ? '' : "This person wasn't found, or you don't have access to them.")
         })
         .catch((error) => setLoadError(error.message))
         .finally(() => setLoading(false)),
@@ -39,9 +54,9 @@ export default function NewUserHistory() {
   )
 
   useEffect(() => {
-    document.title = 'Body history · H&H NutriPulse'
+    document.title = `${isSelf ? 'My progress' : 'Body history'} · H&H NutriPulse`
     void load()
-  }, [load])
+  }, [load, isSelf])
 
   const close = () => setDialog(null)
   function done(message) {
@@ -51,7 +66,14 @@ export default function NewUserHistory() {
   }
 
   const readings = person?.readings ?? []
-  const canEdit = person && (profile?.role === 'super_admin' || person.referred_by_id === user?.id)
+  const isAdmin = profile?.role === 'super_admin'
+  const isLeader = ['super_admin', 'coach', 'associate'].includes(profile?.role)
+  // The database enforces all of these too; here they decide which buttons to show.
+  const canEdit = person?.can_record
+  const canManage = person?.role === 'nu' && (isAdmin || (profile?.role === 'coach' && person.referred_by_id === user.id))
+  const canChooseCounsellor = isAdmin || (person?.can_record && !isSelf)
+  const canCounsel = canChooseCounsellor || (isLeader && !isSelf && person?.counselled_by_id === user.id)
+  const canNote = isLeader && !isSelf
   // First and latest recorded value of each measure, even if some readings skipped it.
   const summary = MEASURES.map((m) => {
     const taken = readings.filter((r) => r[m.key] != null)
@@ -61,9 +83,11 @@ export default function NewUserHistory() {
 
   return (
     <AppShell wide>
-      <Link to="/new-users" className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-pine-700 hover:underline">
-        <ArrowLeft className="size-4" aria-hidden="true" /> New Users
-      </Link>
+      {backTo ? (
+        <Link to={backTo} className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-pine-700 hover:underline">
+          <ArrowLeft className="size-4" aria-hidden="true" /> {backLabel}
+        </Link>
+      ) : null}
       {notice ? <Alert tone="success">{notice}</Alert> : null}
       {loadError ? <Alert>{loadError}</Alert> : null}
       {loading ? (
@@ -77,13 +101,19 @@ export default function NewUserHistory() {
           <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-950/10 sm:p-7">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <h1 className="font-display text-3xl font-medium text-pine-950">{person.full_name}</h1>
+                <h1 className="font-display text-3xl font-medium text-pine-950">{isSelf ? 'My progress' : person.full_name}</h1>
+                <div className="mt-1.5">
+                  <RoleBadge role={person.role} />
+                </div>
                 <p className="mt-1 text-sm text-muted">
                   {[person.mobile, age !== null && `Age ${age}`, person.profession].filter(Boolean).join(' · ')}
                 </p>
               </div>
-              {canEdit ? (
-                <div className="flex gap-2">
+              {canManage ? (
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'login' })}>
+                    <KeyRound className="size-4" aria-hidden="true" /> {person.email ? 'Login' : 'Enable login'}
+                  </button>
                   <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'edit' })}>
                     <Pencil className="size-4" aria-hidden="true" /> Edit
                   </button>
@@ -95,18 +125,34 @@ export default function NewUserHistory() {
             </div>
             <dl className="mt-5 grid grid-cols-2 gap-4 text-sm lg:grid-cols-5">
               {[
-                ['Booked for', person.booked_program ?? '—'],
-                ['Date walked in', formatDay(person.walked_in_on)],
+                ...(person.booked_program ? [['Booked for', person.booked_program]] : []),
+                ...(person.walked_in_on ? [['Date walked in', formatDay(person.walked_in_on)]] : []),
                 ['Date of birth', formatDay(person.date_of_birth)],
                 ['Acquisition method', person.acquisition_method ?? '—'],
-                ['Referred by', person.referrer ? `${person.referrer.full_name} (${ROLE_LABELS[person.referrer.role]})` : '—'],
+                ['Referred by', withRole(person.referrer_name, person.referrer_role)],
+                ...(canManage ? [['Portal login', person.email ?? 'Not enabled']] : []),
               ].map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-xs text-muted">{label}</dt>
-                  <dd className="mt-0.5 font-medium text-pine-950">{value}</dd>
+                  <dd className="mt-0.5 font-medium break-words text-pine-950">{value}</dd>
                 </div>
               ))}
             </dl>
+          </section>
+
+          <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-950/10 sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-2xl font-medium text-pine-950">Recommendation</h2>
+              {canCounsel ? (
+                <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'counselling' })}>
+                  <Pencil className="size-4" aria-hidden="true" /> Edit
+                </button>
+              ) : null}
+            </div>
+            <p className="mt-1 text-sm text-muted">Counselled by: {withRole(person.counsellor_name, person.counsellor_role)}</p>
+            <p className={`mt-3 text-sm leading-6 break-words whitespace-pre-line ${person.counsellor_recommendation ? 'text-ink' : 'text-muted'}`}>
+              {person.counsellor_recommendation || 'No recommendation yet.'}
+            </p>
           </section>
 
           <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-950/10 sm:p-7">
@@ -199,6 +245,20 @@ export default function NewUserHistory() {
                     </tbody>
                   </table>
                 </div>
+
+                <h3 className="mt-7 text-sm font-semibold text-pine-950">Notes by day</h3>
+                <ul className="mt-2 divide-y divide-pine-950/5">
+                  {readings.map((r) => (
+                    <DayNotes
+                      key={r.id}
+                      reading={r}
+                      canNote={canNote}
+                      isAdmin={isAdmin}
+                      userId={user.id}
+                      onOpen={(type, note) => setDialog({ type, reading: r, note })}
+                    />
+                  ))}
+                </ul>
               </>
             )}
           </section>
@@ -221,6 +281,50 @@ export default function NewUserHistory() {
       {dialog?.type === 'delete-reading' ? (
         <DeleteReadingDialog reading={dialog.reading} onClose={close} onDeleted={done} />
       ) : null}
+      {dialog?.type === 'login' ? <LoginDialog person={person} onClose={close} onSaved={done} /> : null}
+      {dialog?.type === 'counselling' ? (
+        <CounsellingDialog person={person} canChoose={canChooseCounsellor} onClose={close} onSaved={done} />
+      ) : null}
+      {dialog?.type === 'note' ? <NoteDialog reading={dialog.reading} note={dialog.note} onClose={close} onSaved={done} /> : null}
+      {dialog?.type === 'delete-note' ? <DeleteNoteDialog note={dialog.note} onClose={close} onDeleted={done} /> : null}
     </AppShell>
+  )
+}
+
+function DayNotes({ reading, canNote, isAdmin, userId, onOpen }) {
+  const day = formatDay(reading.measured_on)
+  const small = 'text-xs font-semibold text-pine-700 hover:underline'
+  return (
+    <li className="py-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-pine-950">{day}</p>
+        {canNote ? (
+          <button type="button" className="btn-secondary px-2.5 py-1.5 text-xs" onClick={() => onOpen('note')} aria-label={`Add note for ${day}`}>
+            <MessageSquarePlus className="size-3.5" aria-hidden="true" /> Add note
+          </button>
+        ) : null}
+      </div>
+      {reading.notes.length === 0 ? <p className="mt-1 text-xs text-muted">No notes.</p> : null}
+      <ul className="mt-2 space-y-2">
+        {reading.notes.map((n) => (
+          <li key={n.id} className="rounded-2xl bg-sand-50 px-4 py-3 ring-1 ring-pine-950/5">
+            <p className="text-sm leading-6 break-words whitespace-pre-line text-ink">{n.note}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="text-xs text-muted">{withRole(n.author_name, n.author_role)}</p>
+              {n.author_id === userId ? (
+                <button type="button" className={small} onClick={() => onOpen('note', n)}>
+                  Edit
+                </button>
+              ) : null}
+              {n.author_id === userId || isAdmin ? (
+                <button type="button" className={`${small} text-red-700`} onClick={() => onOpen('delete-note', n)}>
+                  Delete
+                </button>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </li>
   )
 }

@@ -1,7 +1,7 @@
 # Database setup (Supabase)
 
 The `migrations` folder holds the database design as SQL files, run in number order.
-All files are safe to run again, but if you re-run `0002`, re-run `0005` after it. They add only what is missing.
+All files are safe to run again, but if you re-run `0002` or `0005`, re-run every later file after it. They add only what is missing.
 
 | File | What it does |
 |---|---|
@@ -11,6 +11,7 @@ All files are safe to run again, but if you re-run `0002`, re-run `0005` after i
 | `0004_unique_member_mobile.sql` | One member per mobile number, since members can sign in with it |
 | `0005_new_users_and_body_history.sql` | Coaches add, edit and delete their New Users; body parameters are kept as dated history |
 | `0006_new_users_without_email.sql` | New Users can be saved without an email |
+| `0007_counselling_and_notes.sql` | Counsellor and recommendation, weekly readings for every role, notes on each reading day |
 
 ## How to apply them
 
@@ -36,8 +37,8 @@ All files are safe to run again, but if you re-run `0002`, re-run `0005` after i
 | Role | Profiles | References | Promotions |
 |---|---|---|---|
 | Super Admin | Everyone | All | Approves or rejects |
-| Coach | Their tree, 3 levels deep | Their own plus their tree's | Requests for direct referrals |
-| Associate | NUs and PUs they referred directly | Their own | None |
+| Coach | Their tree, 3 levels deep, plus anyone they counsel | Their own plus their tree's | Requests for direct referrals |
+| Associate | NUs and PUs they referred directly, plus anyone they counsel | Their own | None |
 | PU / NU | Only themselves | None | None |
 
 Allowed promotions: NU → PU, NU → Associate, PU → Associate, Associate → Coach.
@@ -49,7 +50,7 @@ Every role change is recorded in `role_history` automatically.
 npm run test:db
 ```
 
-This runs both files against a temporary in-memory Postgres database on your computer
-(it never touches Supabase). It builds a sample referral tree and checks 36 scenarios,
+This runs all the files against a temporary in-memory Postgres database on your computer
+(it never touches Supabase). It builds a sample referral tree and checks about 100 scenarios,
 such as "a Coach can't see level 4" and "an NU can't change their own role".
 Run it after any change to the SQL files.

@@ -10,6 +10,8 @@ import { displayName } from '../lib/roles'
 const NAV = [
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/new-users', label: 'New Users', roles: ['coach', 'super_admin'] },
+  { to: '/readings', label: 'Readings', roles: ['associate', 'coach', 'super_admin'] },
+  { to: '/my-progress', label: 'My progress' },
   { to: '/members', label: 'Members', roles: ['super_admin'] },
 ]
 
@@ -40,7 +42,7 @@ export default function AppShell({ children, wide = false }) {
           <div className="contents sm:flex sm:items-center sm:gap-6">
             <Brand compact />
             {links.length > 1 ? (
-              <nav aria-label="Main" className="order-last flex w-full gap-1 sm:order-none sm:w-auto">
+              <nav aria-label="Main" className="order-last flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto">
                 {links.map((item) => (
                   <NavLink
                     key={item.to}

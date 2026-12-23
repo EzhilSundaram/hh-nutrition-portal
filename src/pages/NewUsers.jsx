@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChartLine, LoaderCircle, Pencil, Search, Trash2, UserPlus } from 'lucide-react'
+import { ChartLine, KeyRound, LoaderCircle, Pencil, Search, Trash2, UserPlus } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import { Alert } from '../components/FormControls'
-import { DeleteNewUserDialog, NewUserDialog } from '../components/NewUserDialogs'
+import { DeleteNewUserDialog, LoginDialog, NewUserDialog } from '../components/NewUserDialogs'
 import { useAuth } from '../context/useAuth'
 import { ageFrom, formatDay, listNewUsers } from '../lib/new-users'
 import { ROLE_LABELS } from '../lib/roles'
@@ -20,6 +20,7 @@ export default function NewUsers() {
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState(null)
   const [deleting, setDeleting] = useState(null)
+  const [login, setLogin] = useState(null)
 
   const load = useCallback(
     () =>
@@ -58,6 +59,7 @@ export default function NewUsers() {
     setAdding(false)
     setEditing(null)
     setDeleting(null)
+    setLogin(null)
     setNotice(message)
     void load()
   }
@@ -127,6 +129,7 @@ export default function NewUsers() {
                 key={p.id}
                 person={p}
                 canEdit={isAdmin || isMine(p)}
+                onLogin={() => setLogin(p)}
                 onEdit={() => setEditing(p)}
                 onDelete={() => setDeleting(p)}
               />
@@ -135,6 +138,7 @@ export default function NewUsers() {
         )}
       </section>
 
+      {login ? <LoginDialog person={login} onClose={() => setLogin(null)} onSaved={done} /> : null}
       {adding ? <NewUserDialog onClose={() => setAdding(false)} onSaved={done} /> : null}
       {editing ? <NewUserDialog person={editing} onClose={() => setEditing(null)} onSaved={done} /> : null}
       {deleting ? <DeleteNewUserDialog person={deleting} onClose={() => setDeleting(null)} onDeleted={done} /> : null}
@@ -142,12 +146,12 @@ export default function NewUsers() {
   )
 }
 
-function PersonRow({ person: p, canEdit, onEdit, onDelete }) {
+function PersonRow({ person: p, canEdit, onLogin, onEdit, onDelete }) {
   const age = ageFrom(p.date_of_birth)
   const latest = p.latest?.[0]
   const button = 'btn-secondary flex-1 px-2.5 py-1.5 text-xs whitespace-nowrap lg:flex-none'
   return (
-    <li className="grid gap-3 p-4 hover:bg-sand-50/60 sm:px-5 lg:grid-cols-[1.2fr_1.5fr_1fr_18.5rem] lg:items-center">
+    <li className="grid gap-3 p-4 hover:bg-sand-50/60 sm:px-5 lg:grid-cols-[1.1fr_1.4fr_0.9fr_25rem] lg:items-center">
       <div className="min-w-0">
         <Link to={`/new-users/${p.id}`} className="font-semibold text-pine-950 underline-offset-4 hover:underline">
           {p.full_name}
@@ -175,12 +179,15 @@ function PersonRow({ person: p, canEdit, onEdit, onDelete }) {
           <p className="text-xs text-muted">No readings yet</p>
         )}
       </div>
-      <div className="flex gap-2 lg:justify-end">
+      <div className="flex flex-wrap gap-2 lg:flex-nowrap lg:justify-end">
         <Link to={`/new-users/${p.id}`} className={button}>
           <ChartLine className="size-3.5" aria-hidden="true" /> History
         </Link>
         {canEdit ? (
           <>
+            <button type="button" className={button} onClick={onLogin} aria-label={`${p.email ? 'Login for' : 'Enable login for'} ${p.full_name}`}>
+              <KeyRound className="size-3.5" aria-hidden="true" /> {p.email ? 'Login' : 'Enable login'}
+            </button>
             <button type="button" className={button} onClick={onEdit} aria-label={`Edit ${p.full_name}`}>
               <Pencil className="size-3.5" aria-hidden="true" /> Edit
             </button>

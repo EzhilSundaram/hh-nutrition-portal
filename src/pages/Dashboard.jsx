@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Handshake, HeartPulse, Sprout, Users } from 'lucide-react'
+import { ArrowRight, ClipboardList, Handshake, HeartPulse, Sprout, Users } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import RoleBadge from '../components/RoleBadge'
 import { Alert } from '../components/FormControls'
@@ -12,16 +12,6 @@ const PLACEHOLDERS = {
     title: 'Associate workspace',
     body: 'Referrals, parties, and the people you bring in will live here.',
     icon: Handshake,
-  },
-  pu: {
-    title: 'PU home',
-    body: 'Program updates and your coach’s notes will live here.',
-    icon: HeartPulse,
-  },
-  nu: {
-    title: 'NU home',
-    body: 'Program updates and your coach’s notes will live here.',
-    icon: Sprout,
   },
 }
 
@@ -80,6 +70,16 @@ export default function Dashboard() {
         {['coach', 'super_admin'].includes(profile?.role) ? (
           <LinkCard to="/new-users" title="New Users" icon={Sprout}>
             Add people on a trial, book their programme, and track their body parameters over time.
+          </LinkCard>
+        ) : null}
+        {['associate', 'coach', 'super_admin'].includes(profile?.role) ? (
+          <LinkCard to="/readings" title="Weekly readings" icon={ClipboardList}>
+            See who is due this week, record body parameters, and leave recommendations.
+          </LinkCard>
+        ) : null}
+        {profile ? (
+          <LinkCard to="/my-progress" title="My progress" icon={HeartPulse}>
+            Your own body parameters, notes, and your counsellor’s recommendation.
           </LinkCard>
         ) : null}
         {profile?.role === 'super_admin' ? (

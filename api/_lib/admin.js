@@ -17,7 +17,7 @@ export function adminClient() {
   return createClient(url, secretKey, { auth: { autoRefreshToken: false, persistSession: false } })
 }
 
-/** Confirms the request comes from a signed-in person with one of these roles, and returns their login. */
+/** Confirms the request comes from a signed-in person with one of these roles, and returns their login and role. */
 export async function requireRole(req, admin, roles, message) {
   const token = req.headers.authorization?.replace('Bearer ', '')
   if (!token) throw new HttpError(401, 'Missing auth token')
@@ -31,7 +31,7 @@ export async function requireRole(req, admin, roles, message) {
   const { data: profile, error: profileErr } = await admin.from('profiles').select('role').eq('id', user.id).single()
   if (profileErr) throw new HttpError(500, `Could not check your role: ${profileErr.message}`)
   if (!roles.includes(profile?.role)) throw new HttpError(403, message)
-  return user
+  return { ...user, role: profile.role }
 }
 
 export const requireSuperAdmin = (req, admin) =>
