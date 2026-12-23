@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import Modal from './Modal'
-import { Alert, Field } from './FormControls'
+import { Alert, Field, PasswordField } from './FormControls'
 import VoiceFill from './VoiceFill'
 import {
   addNewUser,
@@ -19,10 +19,12 @@ import {
   saveCounselling,
   saveNote,
   saveReading,
+  setLoginPassword,
   today,
   updateNewUser,
   validateDetails,
 } from '../lib/new-users'
+import { realEmail } from '../lib/login-id'
 import { ACQUISITION_METHODS, PROFESSION_SUGGESTIONS, ROLE_LABELS } from '../lib/roles'
 
 // What the coach sees for each box, in English and Tamil.
@@ -514,25 +516,70 @@ export function CounsellingDialog({ person, canChoose, onClose, onSaved }) {
   )
 }
 
-/** Turn on a portal login, or re-send the email if it is already on. */
+const LOGIN_WAYS = [
+  { value: 'password', label: 'Set a password for them', hint: 'No email needed. They sign in with their mobile number.' },
+  { value: 'email', label: 'Email them a link', hint: 'They choose their own password.' },
+]
+
+/** Turn on a portal login, or change it: by a password set here, or by an email link. */
 export function LoginDialog({ person, onClose, onSaved }) {
-  const [email, setEmail] = useState(person.email ?? '')
+  const currentEmail = realEmail(person.email)
+  const [way, setWay] = useState(currentEmail ? 'email' : 'password')
+  const [email, setEmail] = useState(currentEmail ?? '')
+  const [password, setPassword] = useState('')
+  const byPassword = way === 'password'
   return (
     <FormDialog
-      title={person.email ? 'Portal login' : `Enable login for ${person.full_name}`}
-      description={person.email ? person.full_name : undefined}
-      label={person.email ? 'Send email again' : 'Enable login'}
-      busyLabel="Sending…"
+      title={person.email ? `Login for ${person.full_name}` : `Enable login for ${person.full_name}`}
+      label={byPassword ? (person.email ? 'Set new password' : 'Enable login') : currentEmail ? 'Send email again' : 'Send email link'}
+      busyLabel={byPassword ? 'Saving…' : 'Sending…'}
       onClose={onClose}
       onSaved={onSaved}
-      action={async () => (await enableLogin(person.id, email)).message}
+      action={async () => {
+        if (byPassword && password.length < 8) throw new Error('Use at least 8 characters for the password.')
+        return (await (byPassword ? setLoginPassword(person.id, password) : enableLogin(person.id, email))).message
+      }}
     >
-      <p className="text-sm leading-6 text-ink">
-        {person.email
-          ? "Sends the link again. If they haven't joined yet, you can also correct the email here."
-          : 'We email them a link to choose a password. After that they sign in with their email or mobile number, and see their own readings, notes and recommendation.'}
-      </p>
-      <TextInput id="login-email" label="Their email · மின்னஞ்சல்" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <fieldset className="space-y-2">
+        <legend className="sr-only">How they will sign in</legend>
+        {LOGIN_WAYS.map((w) => (
+          <label
+            key={w.value}
+            className={`flex cursor-pointer gap-3 rounded-2xl px-4 py-3 ring-1 ${way === w.value ? 'bg-pine-50 ring-pine-700' : 'bg-white ring-pine-950/15'}`}
+          >
+            <input type="radio" name="login-way" className="mt-1 accent-pine-800" checked={way === w.value} onChange={() => setWay(w.value)} />
+            <span>
+              <span className="block text-sm font-semibold text-pine-950">{w.label}</span>
+              <span className="block text-xs text-muted">{w.hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {byPassword ? (
+        <>
+          <p className="text-sm text-ink">
+            They sign in with mobile: <strong>{person.mobile || 'not saved yet'}</strong>
+          </p>
+          <PasswordField
+            id="login-password"
+            label="Password · கடவுச்சொல்"
+            autoComplete="new-password"
+            hint="At least 8 characters. Tell them in person: it isn't sent or shown again."
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </>
+      ) : (
+        <TextInput
+          id="login-email"
+          label="Their email · மின்னஞ்சல்"
+          type="email"
+          autoComplete="off"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          hint={person.email && !currentEmail ? 'The password you set earlier will stop working.' : undefined}
+        />
+      )}
     </FormDialog>
   )
 }

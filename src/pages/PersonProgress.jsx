@@ -16,6 +16,7 @@ import {
 import RoleBadge from '../components/RoleBadge'
 import { useAuth } from '../context/useAuth'
 import { ageFrom, formatDay, getPerson, MEASURES } from '../lib/new-users'
+import { realEmail } from '../lib/login-id'
 import { ROLE_LABELS } from '../lib/roles'
 
 /** Difference from an earlier value, e.g. "+1.2" or "−2", or null if either is missing. */
@@ -130,7 +131,7 @@ export default function PersonProgress({ backTo, backLabel }) {
                 ['Date of birth', formatDay(person.date_of_birth)],
                 ['Acquisition method', person.acquisition_method ?? '—'],
                 ['Referred by', withRole(person.referrer_name, person.referrer_role)],
-                ...(canManage ? [['Portal login', person.email ?? 'Not enabled']] : []),
+                ...(canManage ? [['Portal login', !person.email ? 'Not enabled' : (realEmail(person.email) ?? 'By mobile number')]] : []),
               ].map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-xs text-muted">{label}</dt>

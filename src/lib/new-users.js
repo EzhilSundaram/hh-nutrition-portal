@@ -182,3 +182,5 @@ export const deleteNote = (id) => one(supabase.from('body_notes').delete().eq('i
 
 /** Creates their login, or re-sends the email if they already have one. */
 export const enableLogin = (id, email) => callApi('/api/new-user-login', { method: 'POST', body: { id, email } })
+/** For people without an email: sets the password they use with their mobile number. */
+export const setLoginPassword = (id, password) => callApi('/api/new-user-login', { method: 'POST', body: { id, password } })

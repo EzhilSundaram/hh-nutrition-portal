@@ -5,6 +5,7 @@ import AppShell from '../components/AppShell'
 import RoleBadge from '../components/RoleBadge'
 import { Alert } from '../components/FormControls'
 import { useAuth } from '../context/useAuth'
+import { realEmail } from '../lib/login-id'
 import { displayName, ROLE_LABELS } from '../lib/roles'
 
 const PLACEHOLDERS = {
@@ -40,7 +41,10 @@ export default function Dashboard() {
         <section className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-pine-950/10 sm:p-8">
           <p className="text-xs font-semibold tracking-[0.18em] text-pine-700 uppercase">Your account</p>
           <h1 className="mt-2 font-display text-4xl leading-tight font-medium text-pine-950">{name}</h1>
-          {user?.email ? <p className="mt-2 text-sm text-muted">{user.email}</p> : null}
+          <p className="mt-2 text-sm text-muted">{realEmail(user?.email) ?? profile?.mobile}</p>
+          <Link to="/set-password?reset=1" className="mt-1 inline-block text-sm font-medium text-pine-700 underline-offset-4 hover:underline">
+            Change password
+          </Link>
 
           <dl className="mt-6 grid gap-4 sm:grid-cols-2">
             <div className="rounded-2xl bg-sand-50 px-4 py-3 ring-1 ring-pine-950/5">

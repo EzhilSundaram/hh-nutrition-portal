@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { realEmail } from '../src/lib/login-id.js'
 
 // Runs on Vercel's servers (never in the browser). Creates a member's login,
 // saves their profile, and emails them a link to set a password.
@@ -110,9 +111,9 @@ export default async function handler(req, res) {
         return fail(
           res,
           400,
-          owner.email
+          realEmail(owner.email)
             ? `Mobile ${mobile} already belongs to ${owner.full_name} (${owner.email}). To re-send their invite, use that email.`
-            : `Mobile ${mobile} already belongs to ${owner.full_name}, who was added without a login.`,
+            : `Mobile ${mobile} already belongs to ${owner.full_name}, who has no email on record. Find them on the Members page.`,
         )
       }
     }

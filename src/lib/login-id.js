@@ -22,3 +22,12 @@ export function loginIdError(input) {
   if (!String(input ?? '').trim()) return 'Enter your email or mobile number.'
   return parseLoginId(input) ? undefined : 'Enter a valid email or 10-digit mobile number.'
 }
+
+// Supabase needs an email for every login. People without one get this made-up
+// address, which can never receive mail (".invalid" is reserved for that).
+// They sign in with their mobile number and never see it.
+const NO_EMAIL = '@no-email.invalid'
+export const placeholderEmail = (id) => `${id}${NO_EMAIL}`
+export const isPlaceholderEmail = (email) => String(email ?? '').toLowerCase().endsWith(NO_EMAIL)
+/** The person's own email, or null if they have none. */
+export const realEmail = (email) => (email && !isPlaceholderEmail(email) ? email : null)

@@ -1,3 +1,4 @@
+import { isPlaceholderEmail } from '../src/lib/login-id.js'
 import { adminClient, requireSuperAdmin, sendError, SITE_URL } from './_lib/admin.js'
 import { buildMemberList, HttpError, validateMemberUpdate } from './_lib/members.js'
 
@@ -101,6 +102,7 @@ export default async function handler(req, res) {
     if (req.method === 'POST' && req.query?.action === 'resend') {
       const authUser = await findAuthUser(admin, id)
       if (!authUser?.email) throw new HttpError(400, 'This member has no login to send an email to.')
+      if (isPlaceholderEmail(authUser.email)) throw new HttpError(400, 'This member has no email. Set a new password for them instead.')
       const { data: profile } = await admin.from('profiles').select('full_name').eq('id', id).maybeSingle()
       const name = profile?.full_name || authUser.email
 

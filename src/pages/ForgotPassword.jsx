@@ -54,7 +54,7 @@ export default function ForgotPassword() {
       <AuthShell
         eyebrow="Reset password"
         title="Check your email."
-        subtitle={`If ${sentTo} has a NutriPulse account, a link to choose a new password is on its way to the account's email address. The link works once and expires after an hour.`}
+        subtitle={`If ${sentTo} has a NutriPulse account, a link to choose a new password is on its way to the account's email address. The link works once and expires after an hour. If you gave us no email, ask your coach to set a new password.`}
       >
         <div className="space-y-3">
           <Link to="/login" className="btn-primary w-full">
@@ -79,7 +79,7 @@ export default function ForgotPassword() {
     <AuthShell
       eyebrow="Reset password"
       title="Forgot your password?"
-      subtitle="Enter your email or mobile number. We'll email you a link to choose a new password."
+      subtitle="Enter your email or mobile number. We'll email you a link to choose a new password. No email? Ask your coach to set a new password for you."
     >
       <form className="space-y-5" onSubmit={handleSubmit} noValidate>
         {formError ? <Alert>{formError}</Alert> : null}

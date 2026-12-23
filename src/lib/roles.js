@@ -1,3 +1,5 @@
+import { realEmail } from './login-id'
+
 export const ROLE_LABELS = {
   super_admin: 'Super Admin',
   coach: 'Coach',
@@ -56,6 +58,6 @@ export const HEALTH_FOCUS_SUGGESTIONS = [
 export function displayName(profile, user) {
   const name = profile?.full_name?.trim()
   if (name) return name
-  if (user?.email) return user.email
+  if (realEmail(user?.email)) return user.email
   return 'Member'
 }

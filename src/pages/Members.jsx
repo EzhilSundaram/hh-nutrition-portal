@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { KeyRound, LoaderCircle, Pencil, RefreshCw, Search, Send, Trash2, UserPlus } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import Modal from '../components/Modal'
+import { LoginDialog } from '../components/NewUserDialogs'
 import RoleBadge from '../components/RoleBadge'
 import SuperAdminCreateUser from '../components/SuperAdminCreateUser'
 import { Alert, Field } from '../components/FormControls'
 import { useAuth } from '../context/useAuth'
 import { callApi } from '../lib/api'
+import { realEmail } from '../lib/login-id'
 import { ACQUISITION_METHODS, BUSINESS_INTERESTS, CREATABLE_ROLES, ROLE_LABELS } from '../lib/roles'
 
 const STATUS = {
@@ -78,6 +80,7 @@ export default function Members() {
   const [inviting, setInviting] = useState(false)
   const [editing, setEditing] = useState(null)
   const [deleting, setDeleting] = useState(null)
+  const [login, setLogin] = useState(null)
   const [resendingId, setResendingId] = useState(null)
 
   useEffect(() => {
@@ -125,7 +128,7 @@ export default function Members() {
       if (!matchesFilter(m, filter)) return false
       if (roleFilter !== 'all' && m.role !== roleFilter) return false
       if (!q) return true
-      return [m.full_name, m.email, m.mobile, m.referrer?.full_name].some((v) => v?.toLowerCase().includes(q))
+      return [m.full_name, realEmail(m.email), m.mobile, m.referrer?.full_name].some((v) => v?.toLowerCase().includes(q))
     })
   }, [members, query, filter, roleFilter])
 
@@ -248,7 +251,7 @@ export default function Members() {
                     <tr key={m.id} className="border-b border-pine-950/5 last:border-0 hover:bg-sand-50/60">
                       <td className="px-5 py-3">
                         <p className="font-semibold text-pine-950">{m.full_name || 'Unnamed'}</p>
-                        <p className="text-xs text-muted">{m.email}</p>
+                        <p className="text-xs text-muted">{realEmail(m.email) ?? 'No email'}</p>
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap text-ink">{m.mobile || '—'}</td>
                       <td className="px-3 py-3">{m.role ? <RoleBadge role={m.role} /> : '—'}</td>
@@ -263,6 +266,7 @@ export default function Members() {
                           isSelf={m.id === user?.id}
                           resending={resendingId === m.id}
                           onEdit={() => setEditing(m)}
+                          onLogin={() => setLogin(m)}
                           onResend={() => resend(m)}
                           onDelete={() => setDeleting(m)}
                         />
@@ -280,7 +284,7 @@ export default function Members() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-pine-950">{m.full_name || 'Unnamed'}</p>
-                      <p className="truncate text-xs text-muted">{m.email}</p>
+                      <p className="truncate text-xs text-muted">{realEmail(m.email) ?? 'No email'}</p>
                     </div>
                     <StatusBadge member={m} />
                   </div>
@@ -304,6 +308,7 @@ export default function Members() {
                     isSelf={m.id === user?.id}
                     resending={resendingId === m.id}
                     onEdit={() => setEditing(m)}
+                    onLogin={() => setLogin(m)}
                     onResend={() => resend(m)}
                     onDelete={() => setDeleting(m)}
                     stretch
@@ -343,6 +348,17 @@ export default function Members() {
         />
       ) : null}
 
+      {login ? (
+        <LoginDialog
+          person={login}
+          onClose={() => setLogin(null)}
+          onSaved={(message) => {
+            setLogin(null)
+            done(message)
+          }}
+        />
+      ) : null}
+
       {deleting ? (
         <DeleteMemberDialog
           member={deleting}
@@ -357,10 +373,12 @@ export default function Members() {
   )
 }
 
-function RowActions({ member, isSelf, resending, onEdit, onResend, onDelete, stretch = false }) {
+function RowActions({ member, isSelf, resending, onEdit, onLogin, onResend, onDelete, stretch = false }) {
   const joined = member.status === 'active' || member.status === 'not_signed_in'
   const canEdit = member.status !== 'no_profile'
-  const canResend = member.status !== 'no_login' && member.status !== 'no_profile' && !isSelf
+  const hasEmail = Boolean(realEmail(member.email))
+  const canSetLogin = member.status !== 'no_profile' && !isSelf && (member.status === 'no_login' || !hasEmail)
+  const canResend = member.status !== 'no_login' && member.status !== 'no_profile' && !isSelf && hasEmail
   const canDelete = !isSelf && member.role !== 'super_admin'
   const base = `btn-secondary px-2.5 py-1.5 text-xs whitespace-nowrap ${stretch ? 'flex-1' : ''}`
 
@@ -369,6 +387,11 @@ function RowActions({ member, isSelf, resending, onEdit, onResend, onDelete, str
       {canEdit ? (
         <button type="button" className={base} onClick={onEdit} aria-label={`Edit ${member.full_name}`}>
           <Pencil className="size-3.5" aria-hidden="true" /> Edit
+        </button>
+      ) : null}
+      {canSetLogin ? (
+        <button type="button" className={base} onClick={onLogin} aria-label={`${member.status === 'no_login' ? 'Enable login for' : 'Login for'} ${member.full_name}`}>
+          <KeyRound className="size-3.5" aria-hidden="true" /> {member.status === 'no_login' ? 'Enable login' : 'Login'}
         </button>
       ) : null}
       {canResend ? (
@@ -438,7 +461,7 @@ function EditMemberDialog({ member, leaders, onClose, onSaved }) {
   }
 
   return (
-    <Modal title={`Edit ${member.full_name || 'member'}`} description={member.email} onClose={onClose} busy={saving}>
+    <Modal title={`Edit ${member.full_name || 'member'}`} description={realEmail(member.email)} onClose={onClose} busy={saving}>
       <form className="space-y-5" onSubmit={handleSubmit} noValidate>
         {error ? <Alert>{error}</Alert> : null}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -560,7 +583,9 @@ function DeleteMemberDialog({ member, onClose, onDeleted }) {
         {error ? <Alert>{error}</Alert> : null}
         <p>
           This permanently removes <strong>{name}</strong>'s{' '}
-          {member.email ? `login and profile (${member.email}). They won't be able to sign in.` : 'profile and any body history.'}{' '}
+          {member.email
+            ? `login, profile and body history${realEmail(member.email) ? ` (${member.email})` : ''}. They won't be able to sign in.`
+            : 'profile and any body history.'}{' '}
           <strong>This can't be undone.</strong>
         </p>
         {member.referral_count > 0 ? (

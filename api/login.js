@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { parseLoginId } from '../src/lib/login-id.js'
+import { parseLoginId, realEmail } from '../src/lib/login-id.js'
 import { adminClient, sendError, SITE_URL } from './_lib/admin.js'
 import { findEmailByMobile, signInWithMobile } from './_lib/login.js'
 import { HttpError } from './_lib/members.js'
@@ -26,7 +26,8 @@ export default async function handler(req, res) {
     const admin = adminClient()
 
     if (req.query?.action === 'reset') {
-      const email = await findEmailByMobile(admin, id.value)
+      // People without an email can't get a link; their coach sets a new password.
+      const email = realEmail(await findEmailByMobile(admin, id.value))
       if (email) {
         const { error } = await publicClient().auth.resetPasswordForEmail(email, {
           redirectTo: `${SITE_URL}/set-password?reset=1`,
