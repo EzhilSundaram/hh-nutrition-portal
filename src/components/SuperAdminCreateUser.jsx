@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { LoaderCircle, UserPlus } from 'lucide-react'
-import { Alert, Field } from './FormControls'
+import { Alert, Field, PasswordField } from './FormControls'
+import { LoginWayPicker } from './NewUserDialogs'
 import { useAuth } from '../context/useAuth'
 import { callApi } from '../lib/api'
 import { parseLoginId } from '../lib/login-id'
@@ -15,7 +16,9 @@ import {
 
 const EMPTY = {
   full_name: '',
+  login_way: 'email',
   email: '',
+  password: '',
   mobile: '',
   role: '',
   referred_by_id: '',
@@ -30,7 +33,9 @@ function validate(values) {
   if (!values.full_name.trim()) errors.full_name = 'Full name is required.'
 
   const email = values.email.trim()
-  if (!email) errors.email = 'Email is required.'
+  if (values.login_way === 'password') {
+    if (values.password.length < 8) errors.password = 'Use at least 8 characters.'
+  } else if (!email) errors.email = 'Email is required.'
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Enter a valid email address.'
 
   const digits = values.mobile.replace(/\D/g, '')
@@ -118,7 +123,9 @@ export default function SuperAdminCreateUser({ onCreated, embedded = false } = {
         method: 'POST',
         body: {
           full_name: values.full_name.trim(),
-          email: values.email.trim().toLowerCase(),
+          ...(values.login_way === 'password'
+            ? { password: values.password }
+            : { email: values.email.trim().toLowerCase() }),
           mobile: values.mobile.trim(),
           role: values.role,
           referred_by_id: values.referred_by_id,
@@ -129,7 +136,7 @@ export default function SuperAdminCreateUser({ onCreated, embedded = false } = {
         },
       })
 
-      setSuccess(body.message || `Invite sent to ${values.email.trim().toLowerCase()}.`)
+      setSuccess(body.message || 'Member added.')
       setValues(EMPTY)
       onCreated?.(body.message)
     } catch (error) {
@@ -157,19 +164,6 @@ export default function SuperAdminCreateUser({ onCreated, embedded = false } = {
                 onChange={update('full_name')}
                 aria-invalid={Boolean(errors.full_name)}
                 aria-describedby={errors.full_name ? 'full_name-error' : undefined}
-              />
-            </Field>
-            <Field id="email" label="Email" error={errors.email}>
-              <input
-                id="email"
-                type="email"
-                inputMode="email"
-                autoComplete="off"
-                className="field"
-                value={values.email}
-                onChange={update('email')}
-                aria-invalid={Boolean(errors.email)}
-                aria-describedby={errors.email ? 'email-error' : undefined}
               />
             </Field>
             <Field id="mobile" label="Mobile" error={errors.mobile}>
@@ -204,6 +198,43 @@ export default function SuperAdminCreateUser({ onCreated, embedded = false } = {
               </select>
             </Field>
           </div>
+        </fieldset>
+
+        <fieldset className="space-y-4">
+          <legend className="text-sm font-semibold text-pine-900">Login</legend>
+          <LoginWayPicker
+            value={values.login_way}
+            onChange={(way) => {
+              setValues((current) => ({ ...current, login_way: way }))
+              setErrors((current) => ({ ...current, email: undefined, password: undefined }))
+              setFormError('')
+            }}
+          />
+          {values.login_way === 'password' ? (
+            <PasswordField
+              id="new-member-password"
+              label="Password · கடவுச்சொல்"
+              autoComplete="new-password"
+              hint="At least 8 characters. Tell them in person: it isn't sent or shown again."
+              value={values.password}
+              onChange={update('password')}
+              error={errors.password}
+            />
+          ) : (
+            <Field id="email" label="Email" error={errors.email}>
+              <input
+                id="email"
+                type="email"
+                inputMode="email"
+                autoComplete="off"
+                className="field"
+                value={values.email}
+                onChange={update('email')}
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? 'email-error' : undefined}
+              />
+            </Field>
+          )}
         </fieldset>
 
         <fieldset className="space-y-4">
@@ -306,7 +337,7 @@ export default function SuperAdminCreateUser({ onCreated, embedded = false } = {
           </p>
           <button type="submit" className="btn-primary sm:min-w-40" disabled={submitting}>
             {submitting ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : null}
-            {submitting ? 'Sending invite…' : 'Send invite'}
+            {submitting ? 'Saving…' : values.login_way === 'password' ? 'Add member' : 'Send invite'}
           </button>
         </div>
       </form>
@@ -323,7 +354,7 @@ export default function SuperAdminCreateUser({ onCreated, embedded = false } = {
         <div>
           <h2 className="font-display text-2xl font-medium text-pine-950">Invite a member</h2>
           <p className="mt-1 text-sm leading-6 text-muted">
-            Creates their auth account, saves a profile, and emails a link to set a password.
+            Creates their login and saves their profile.
           </p>
         </div>
       </div>

@@ -42,13 +42,13 @@ export default function AppShell({ children, wide = false }) {
           <div className="contents sm:flex sm:items-center sm:gap-6">
             <Brand compact />
             {links.length > 1 ? (
-              <nav aria-label="Main" className="order-last flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto">
+              <nav aria-label="Main" className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto">
                 {links.map((item) => (
                   <NavLink
                     key={item.to}
                     to={item.to}
                     className={({ isActive }) =>
-                      `rounded-xl px-3 py-2 text-sm font-semibold whitespace-nowrap transition ${
+                      `rounded-xl px-2.5 py-2 text-sm font-semibold sm:px-3 whitespace-nowrap transition ${
                         isActive ? 'bg-pine-100 text-pine-900' : 'text-muted hover:bg-white hover:text-pine-900'
                       }`
                     }

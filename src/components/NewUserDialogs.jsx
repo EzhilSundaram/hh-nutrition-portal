@@ -521,10 +521,31 @@ const LOGIN_WAYS = [
   { value: 'email', label: 'Email them a link', hint: 'They choose their own password.' },
 ]
 
+/** Choose between a password set here and an email link. */
+export function LoginWayPicker({ value, onChange }) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="sr-only">How they will sign in</legend>
+      {LOGIN_WAYS.map((w) => (
+        <label
+          key={w.value}
+          className={`flex cursor-pointer gap-3 rounded-2xl px-4 py-3 ring-1 ${value === w.value ? 'bg-pine-50 ring-pine-700' : 'bg-white ring-pine-950/15'}`}
+        >
+          <input type="radio" name="login-way" className="mt-1 accent-pine-800" checked={value === w.value} onChange={() => onChange(w.value)} />
+          <span>
+            <span className="block text-sm font-semibold text-pine-950">{w.label}</span>
+            <span className="block text-xs text-muted">{w.hint}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
 /** Turn on a portal login, or change it: by a password set here, or by an email link. */
-export function LoginDialog({ person, onClose, onSaved }) {
+export function LoginDialog({ person, startWith, onClose, onSaved }) {
   const currentEmail = realEmail(person.email)
-  const [way, setWay] = useState(currentEmail ? 'email' : 'password')
+  const [way, setWay] = useState(startWith ?? (currentEmail ? 'email' : 'password'))
   const [email, setEmail] = useState(currentEmail ?? '')
   const [password, setPassword] = useState('')
   const byPassword = way === 'password'
@@ -540,21 +561,7 @@ export function LoginDialog({ person, onClose, onSaved }) {
         return (await (byPassword ? setLoginPassword(person.id, password) : enableLogin(person.id, email))).message
       }}
     >
-      <fieldset className="space-y-2">
-        <legend className="sr-only">How they will sign in</legend>
-        {LOGIN_WAYS.map((w) => (
-          <label
-            key={w.value}
-            className={`flex cursor-pointer gap-3 rounded-2xl px-4 py-3 ring-1 ${way === w.value ? 'bg-pine-50 ring-pine-700' : 'bg-white ring-pine-950/15'}`}
-          >
-            <input type="radio" name="login-way" className="mt-1 accent-pine-800" checked={way === w.value} onChange={() => setWay(w.value)} />
-            <span>
-              <span className="block text-sm font-semibold text-pine-950">{w.label}</span>
-              <span className="block text-xs text-muted">{w.hint}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <LoginWayPicker value={way} onChange={setWay} />
       {byPassword ? (
         <>
           <p className="text-sm text-ink">
@@ -568,6 +575,12 @@ export function LoginDialog({ person, onClose, onSaved }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          {currentEmail ? (
+            <p className="text-xs leading-5 text-muted">
+              Use this if they can't use the invite sent to {currentEmail}. That invite stops working, and they sign in with
+              their mobile number instead.
+            </p>
+          ) : null}
         </>
       ) : (
         <TextInput

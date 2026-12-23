@@ -1,8 +1,12 @@
+import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { realEmail } from '../src/lib/login-id.js'
+import { HttpError } from './_lib/members.js'
+import { setLoginPassword } from './_lib/new-user-login.js'
 
 // Runs on Vercel's servers (never in the browser). Creates a member's login,
-// saves their profile, and emails them a link to set a password.
+// saves their profile, and emails them a link to set a password. For someone without an
+// email, send `password` instead of `email`: they sign in with their mobile number.
 // Needs these Vercel environment variables:
 //   VITE_SUPABASE_URL          the project URL (https://….supabase.co)
 //   SUPABASE_SERVICE_ROLE_KEY  the Supabase secret key (sb_secret_… or legacy service_role)
@@ -57,6 +61,7 @@ export default async function handler(req, res) {
     const {
       full_name,
       email,
+      password,
       mobile,
       role,
       referred_by_id,
@@ -67,19 +72,21 @@ export default async function handler(req, res) {
     } = req.body ?? {}
 
     if (!full_name?.trim()) return fail(res, 400, 'Full name is required.')
-    if (!email?.trim()) return fail(res, 400, 'Email is required.')
+    const byPassword = password !== undefined
+    if (byPassword && (typeof password !== 'string' || password.length < 8)) {
+      return fail(res, 400, 'Use at least 8 characters for the password.')
+    }
+    if (!byPassword && !email?.trim()) return fail(res, 400, 'Email is required.')
     if (!ROLES.includes(role)) return fail(res, 400, 'Choose a valid role.')
 
     if (String(mobile ?? '').replace(/\D/g, '').length < 10) return fail(res, 400, 'Enter a 10-digit mobile number.')
 
-    const address = email.trim().toLowerCase()
+    const address = byPassword ? null : email.trim().toLowerCase()
 
     // 3a. Already a member? Then only re-send the email; keep their profile as it is.
-    const { data: existing, error: existingErr } = await supabaseAdmin
-      .from('profiles')
-      .select('id, full_name, role')
-      .ilike('email', address)
-      .maybeSingle()
+    const { data: existing, error: existingErr } = byPassword
+      ? { data: null, error: null }
+      : await supabaseAdmin.from('profiles').select('id, full_name, role').ilike('email', address).maybeSingle()
     if (existingErr) return fail(res, 500, `Could not check for an existing member: ${existingErr.message}`)
     if (existing) {
       const { error: resendErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(address, {
@@ -118,7 +125,32 @@ export default async function handler(req, res) {
       }
     }
 
-    // 3c. New member: create the login and send the "set your password" email.
+    const details = {
+      full_name: full_name.trim(),
+      mobile,
+      role,
+      referred_by_id: referred_by_id || caller.id,
+      acquisition_method,
+      profession,
+      health_condition,
+      business_interest,
+    }
+
+    // 3c. No email: save the profile, then its login with the given password. Both or neither.
+    if (byPassword) {
+      const id = randomUUID()
+      const { error } = await supabaseAdmin.from('profiles').insert({ id, ...details })
+      if (error) return fail(res, 400, `Could not save the profile: ${error.message}`)
+      try {
+        const message = await setLoginPassword(supabaseAdmin, { id: caller.id, role: callerProfile.role }, id, password)
+        return res.status(200).json({ message })
+      } catch (loginErr) {
+        await supabaseAdmin.from('profiles').delete().eq('id', id)
+        throw loginErr
+      }
+    }
+
+    // 3d. With an email: create the login and send the "set your password" email.
     const { data: invited, error: inviteErr } = await supabaseAdmin.auth.admin.inviteUserByEmail(address, {
       redirectTo: `${SITE_URL}/set-password`,
       data: { full_name, role },
@@ -128,15 +160,8 @@ export default async function handler(req, res) {
     // 4. Save the profile with role and referrer.
     const { error: profileErr } = await supabaseAdmin.from('profiles').insert({
       id: invited.user.id,
-      full_name: full_name.trim(),
       email: address,
-      mobile,
-      role,
-      referred_by_id: referred_by_id || caller.id,
-      acquisition_method,
-      profession,
-      health_condition,
-      business_interest,
+      ...details,
     })
     if (profileErr) {
       // Don't leave a just-created login without a profile behind.
@@ -148,6 +173,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ message: `Login created for ${full_name} (${role}) and set-password email sent.` })
   } catch (error) {
+    if (error instanceof HttpError) return fail(res, error.status, error.message)
     console.error('create-user failed', error)
     return fail(res, 500, `Unexpected server error: ${error?.message || 'unknown'}`)
   }

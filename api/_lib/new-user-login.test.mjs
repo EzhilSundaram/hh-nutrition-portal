@@ -50,7 +50,7 @@ function fake({ logins = {}, inviteError, wrongId } = {}) {
       },
     },
   }
-  return { client, logins, sent, email: (id) => profiles.find((p) => p.id === id).email }
+  return { client, profiles, logins, sent, email: (id) => profiles.find((p) => p.id === id).email }
 }
 const enable = (db, caller, id, email) => enableLogin(db.client, caller, id, email, 'https://site')
 
@@ -131,4 +131,13 @@ test('moving between no email and email', async () => {
   await assert.rejects(enable(db, coach, 'nu', db.logins.nu.email), /valid email/)
   await enable(db, coach, 'nu', 'asha@x.in')
   assert.deepEqual([db.logins.nu, db.email('nu'), db.sent], [{ id: 'nu', email: 'asha@x.in' }, 'asha@x.in', ['invite asha@x.in']])
+})
+
+test('Super Admin sets a password for an invited Coach who has not joined; a Coach cannot', async () => {
+  const db = fake({ logins: { pu: { id: 'pu', email: 'pu@x.in' } } })
+  Object.assign(db.profiles.find((p) => p.id === 'pu'), { role: 'coach', mobile: '98111 00005', email: 'pu@x.in' })
+  await assert.rejects(setLoginPassword(db.client, coach, 'pu', 'starter-1'), { status: 403 })
+  await setLoginPassword(db.client, admin, 'pu', 'starter-1')
+  assert.equal(db.logins.pu.password, 'starter-1')
+  assert.ok(isPlaceholderEmail(db.email('pu')))
 })

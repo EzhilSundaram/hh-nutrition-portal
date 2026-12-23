@@ -169,7 +169,7 @@ export default function Members() {
           </button>
           <button type="button" className="btn-primary" onClick={() => setInviting(true)}>
             <UserPlus className="size-4" aria-hidden="true" />
-            Invite member
+            Add member
           </button>
         </div>
       </section>
@@ -322,8 +322,8 @@ export default function Members() {
 
       {inviting ? (
         <Modal
-          title="Invite a member"
-          description="Creates their login, saves their profile, and emails a link to set a password."
+          title="Add a member"
+          description="Creates their login and saves their profile. Email them a link, or set a password if they have no email."
           onClose={() => setInviting(false)}
         >
           <SuperAdminCreateUser
@@ -351,6 +351,7 @@ export default function Members() {
       {login ? (
         <LoginDialog
           person={login}
+          startWith="password"
           onClose={() => setLogin(null)}
           onSaved={(message) => {
             setLogin(null)
@@ -377,21 +378,21 @@ function RowActions({ member, isSelf, resending, onEdit, onLogin, onResend, onDe
   const joined = member.status === 'active' || member.status === 'not_signed_in'
   const canEdit = member.status !== 'no_profile'
   const hasEmail = Boolean(realEmail(member.email))
-  const canSetLogin = member.status !== 'no_profile' && !isSelf && (member.status === 'no_login' || !hasEmail)
+  const canSetLogin = member.status !== 'no_profile' && !isSelf && (['no_login', 'invited'].includes(member.status) || !hasEmail)
   const canResend = member.status !== 'no_login' && member.status !== 'no_profile' && !isSelf && hasEmail
   const canDelete = !isSelf && member.role !== 'super_admin'
   const base = `btn-secondary px-2.5 py-1.5 text-xs whitespace-nowrap ${stretch ? 'flex-1' : ''}`
 
   return (
-    <div className={`flex gap-2 ${stretch ? '' : 'justify-end'}`}>
+    <div className={`flex flex-wrap gap-2 ${stretch ? '' : 'min-w-52 justify-end'}`}>
       {canEdit ? (
         <button type="button" className={base} onClick={onEdit} aria-label={`Edit ${member.full_name}`}>
           <Pencil className="size-3.5" aria-hidden="true" /> Edit
         </button>
       ) : null}
       {canSetLogin ? (
-        <button type="button" className={base} onClick={onLogin} aria-label={`${member.status === 'no_login' ? 'Enable login for' : 'Login for'} ${member.full_name}`}>
-          <KeyRound className="size-3.5" aria-hidden="true" /> {member.status === 'no_login' ? 'Enable login' : 'Login'}
+        <button type="button" className={base} onClick={onLogin} aria-label={`${member.status === 'no_login' ? 'Enable login for' : member.status === 'invited' ? 'Set password for' : 'Login for'} ${member.full_name}`}>
+          <KeyRound className="size-3.5" aria-hidden="true" /> {member.status === 'no_login' ? 'Enable login' : member.status === 'invited' ? 'Set password' : 'Login'}
         </button>
       ) : null}
       {canResend ? (
