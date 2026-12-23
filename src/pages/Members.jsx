@@ -559,8 +559,9 @@ function DeleteMemberDialog({ member, onClose, onDeleted }) {
       <div className="space-y-4 text-sm leading-6 text-ink">
         {error ? <Alert>{error}</Alert> : null}
         <p>
-          This permanently removes <strong>{name}</strong>'s login and profile ({member.email}). They won't be able to
-          sign in. <strong>This can't be undone.</strong>
+          This permanently removes <strong>{name}</strong>'s{' '}
+          {member.email ? `login and profile (${member.email}). They won't be able to sign in.` : 'profile and any body history.'}{' '}
+          <strong>This can't be undone.</strong>
         </p>
         {member.referral_count > 0 ? (
           <p className="rounded-xl bg-gold-100 px-3.5 py-3 text-gold-700">

@@ -10,6 +10,7 @@ All files are safe to run again, but if you re-run `0002`, re-run `0005` after i
 | `0003_table_permissions.sql` | Lets logged-in users reach the tables at all (rows are still filtered by 0002) |
 | `0004_unique_member_mobile.sql` | One member per mobile number, since members can sign in with it |
 | `0005_new_users_and_body_history.sql` | Coaches add, edit and delete their New Users; body parameters are kept as dated history |
+| `0006_new_users_without_email.sql` | New Users can be saved without an email |
 
 ## How to apply them
 

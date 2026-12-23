@@ -20,19 +20,23 @@ await db.exec(`
   grant execute on function auth.uid() to anon, authenticated, service_role;
   -- Newer Supabase projects don't auto-grant table access, so neither does this test.
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
-  -- an old loose dashboard rule, to prove the migration removes it
-  create table public.profiles (id uuid primary key references auth.users(id), full_name text, role text);
+  -- the live table began in the dashboard, with stricter columns and an old loose rule
+  create table public.profiles (id uuid primary key references auth.users(id), full_name text not null,
+    email text not null unique, role text not null,
+    acquisition_method text check (acquisition_method in ('Invitation', 'Camp', 'Walk-In', 'Referral')));
   alter table public.profiles enable row level security;
   create policy "old open rule" on public.profiles for select using (true);
 `)
 
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 // run twice to prove re-runnable
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
+
+const leftovers = (await db.query("select count(*)::int as n from public.profiles where full_name = 'Self-check'")).rows[0].n
 
 const ids = {}
 let n = 1
@@ -74,6 +78,7 @@ function check(label, actual, expected) {
   if (!ok) failures++
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok ? '' : `\n      got      ${JSON.stringify(actual)}\n      expected ${JSON.stringify(expected)}`}`)
 }
+check('0006 leaves no self-check rows behind', leftovers, 0)
 async function fails(label, who, sql, params) {
   try {
     await as(who, sql, params)
