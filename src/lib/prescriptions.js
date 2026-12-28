@@ -8,10 +8,11 @@ export const formatRupees = (n) => rupees.format(n)
 
 function explain(error) {
   if (['42P01', '42703', 'PGRST200', 'PGRST202', 'PGRST204', 'PGRST205'].includes(error.code)) {
-    return 'Products and prescriptions need a database update: run file 0009 in Supabase, then refresh.'
+    return 'Products and wellness plans need a database update: run file 0009 in Supabase, then refresh.'
   }
   if (`${error.message} ${error.details}`.includes('products_name_unique')) return 'There is already a product with this name.'
-  return error.message || 'Something went wrong. Please try again.'
+  // The database still uses its older word for a wellness plan.
+  return error.message?.replace(/prescription/gi, 'wellness plan') || 'Something went wrong. Please try again.'
 }
 async function run(query) {
   const { data, error } = await query

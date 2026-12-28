@@ -9,7 +9,7 @@ import { formatRupees, levelLabel, levelTotals, listProducts, PRICE_LEVELS, save
 export default function PrescriptionEditor({ person, prescription, copyOf, lastLevel, onClose, onSaved }) {
   const from = prescription ?? copyOf
   const [values, setValues] = useState({
-    name: prescription?.name ?? `Prescription ${formatDay(today())}`,
+    name: prescription?.name ?? `Wellness plan ${formatDay(today())}`,
     prescribed_on: prescription?.prescribed_on ?? today(),
     price_level: from?.price_level ?? lastLevel ?? 'mrp',
     notes: from?.notes ?? '',
@@ -84,13 +84,13 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
   const field = PRICE_LEVELS.find((l) => l.value === values.price_level).field
 
   function close() {
-    if (dirty && !window.confirm('Close without saving this prescription?')) return
+    if (dirty && !window.confirm('Close without saving this wellness plan?')) return
     onClose()
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
-    if (!values.name.trim()) return setError('Give the prescription a name.')
+    if (!values.name.trim()) return setError('Give the wellness plan a name.')
     if (!values.prescribed_on) return setError('Choose a date.')
     if (lines.length === 0) return setError('Enter a quantity for at least one product.')
     setSaving(true)
@@ -112,7 +112,7 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
 
   return (
     <Modal
-      title={prescription ? 'Edit prescription' : 'New prescription'}
+      title={prescription ? 'Edit wellness plan' : 'New wellness plan'}
       description={person.full_name}
       onClose={close}
       busy={saving}

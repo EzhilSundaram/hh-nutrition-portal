@@ -7,7 +7,7 @@ import { formatDay } from '../lib/new-users'
 import { deletePrescription, formatRupees, getPrescriptions, levelLabel, savedTotals } from '../lib/prescriptions'
 import { ROLE_LABELS } from '../lib/roles'
 
-/** A person's prescriptions, newest first. Loads by itself, so the rest of the page never waits for it. */
+/** A person's wellness plans ("prescriptions" in the database), newest first. Loads by itself, so the rest of the page never waits for it. */
 export default function Prescriptions({ person, isSelf }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -38,10 +38,10 @@ export default function Prescriptions({ person, isSelf }) {
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-950/10 sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl font-medium text-pine-950">Prescriptions</h2>
+        <h2 className="font-display text-2xl font-medium text-pine-950">Wellness plans</h2>
         {data?.canPrescribe ? (
           <button type="button" className="btn-primary" onClick={() => setDialog({ type: 'edit' })}>
-            <Plus className="size-4" aria-hidden="true" /> New prescription
+            <Plus className="size-4" aria-hidden="true" /> New wellness plan
           </button>
         ) : null}
       </div>
@@ -60,7 +60,7 @@ export default function Prescriptions({ person, isSelf }) {
           <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> Loading…
         </p>
       ) : null}
-      {data?.list.length === 0 ? <p className="mt-3 text-sm text-muted">No prescription yet.</p> : null}
+      {data?.list.length === 0 ? <p className="mt-3 text-sm text-muted">No wellness plan yet.</p> : null}
 
       {data?.list.map((p, i) => {
         const totals = savedTotals(p.items)
@@ -146,10 +146,10 @@ export default function Prescriptions({ person, isSelf }) {
       ) : null}
       {dialog?.type === 'delete' ? (
         <ConfirmDelete
-          title="Delete this prescription?"
+          title="Delete this wellness plan?"
           action={() => deletePrescription(dialog.prescription.id)}
           onClose={close}
-          onDone={() => done('Prescription deleted.')}
+          onDone={() => done('Wellness plan deleted.')}
         >
           This removes <strong>{dialog.prescription.name}</strong>. <strong>This can't be undone.</strong>
         </ConfirmDelete>

@@ -40,7 +40,7 @@ export default function Products() {
       <section className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-4xl leading-tight font-medium text-pine-950">Products</h1>
-          <p className="mt-1 text-sm text-muted">Changes apply to new prescriptions. Saved ones keep their old prices.</p>
+          <p className="mt-1 text-sm text-muted">Changes apply to new wellness plans. Saved ones keep their old prices.</p>
         </div>
         <button type="button" className="btn-primary" onClick={() => setEditing({})}>
           <Plus className="size-4" aria-hidden="true" /> Add product
@@ -159,7 +159,7 @@ function ProductDialog({ product, categories, onClose, onSaved }) {
           checked={values.active}
           onChange={(e) => setValues((current) => ({ ...current, active: e.target.checked }))}
         />
-        Available for new prescriptions
+        Available for new wellness plans
       </label>
     </FormDialog>
   )
