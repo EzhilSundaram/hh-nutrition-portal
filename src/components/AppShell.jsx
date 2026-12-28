@@ -9,6 +9,7 @@ import { displayName } from '../lib/roles'
 
 const NAV = [
   { to: '/dashboard', label: 'Dashboard' },
+  { to: '/attendance', label: 'Attendance', roles: ['coach', 'super_admin'] },
   { to: '/new-users', label: 'New Users', roles: ['coach', 'super_admin'] },
   { to: '/readings', label: 'Readings', roles: ['associate', 'coach', 'super_admin'] },
   { to: '/my-progress', label: 'My progress' },
@@ -23,6 +24,8 @@ export default function AppShell({ children, wide = false }) {
   const [signingOut, setSigningOut] = useState(false)
   const name = displayName(profile, user)
   const links = NAV.filter((item) => !item.roles || item.roles.includes(profile?.role))
+  // A long menu gets its own line on every screen, so the name and Sign out stay at the top right.
+  const longMenu = links.length > 5
   const width = wide ? 'max-w-6xl' : 'max-w-5xl'
 
   async function handleSignOut() {
@@ -40,10 +43,10 @@ export default function AppShell({ children, wide = false }) {
     <div className="min-h-svh bg-sand-50">
       <header className="sticky top-0 z-20 border-b border-pine-950/10 bg-sand-50/90 backdrop-blur">
         <div className={`mx-auto flex ${width} flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6`}>
-          <div className="contents sm:flex sm:items-center sm:gap-6">
+          <div className={longMenu ? 'contents' : 'contents sm:flex sm:items-center sm:gap-6'}>
             <Brand compact />
             {links.length > 1 ? (
-              <nav aria-label="Main" className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto">
+              <nav aria-label="Main" className={`order-last flex w-full flex-wrap gap-1 ${longMenu ? '' : 'sm:order-none sm:w-auto'}`}>
                 {links.map((item) => (
                   <NavLink
                     key={item.to}

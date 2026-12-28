@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, ClipboardList, Handshake, HeartPulse, Sprout, Users } from 'lucide-react'
+import { ArrowRight, CalendarCheck, ClipboardList, Handshake, HeartPulse, Sprout, Users } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import RoleBadge from '../components/RoleBadge'
 import { Alert } from '../components/FormControls'
@@ -72,9 +72,14 @@ export default function Dashboard() {
         </section>
 
         {['coach', 'super_admin'].includes(profile?.role) ? (
-          <LinkCard to="/new-users" title="New Users" icon={Sprout}>
-            Add people on a trial, book their programme, and track their body parameters over time.
-          </LinkCard>
+          <>
+            <LinkCard to="/attendance" title="Attendance" icon={CalendarCheck}>
+              Mark who came to the club today, and record their weight.
+            </LinkCard>
+            <LinkCard to="/new-users" title="New Users" icon={Sprout}>
+              Add people on a trial, book their programme, and track their body parameters over time.
+            </LinkCard>
+          </>
         ) : null}
         {['associate', 'coach', 'super_admin'].includes(profile?.role) ? (
           <LinkCard to="/readings" title="Weekly readings" icon={ClipboardList}>

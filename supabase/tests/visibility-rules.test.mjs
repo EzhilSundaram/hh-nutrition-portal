@@ -28,11 +28,11 @@ await db.exec(`
   create policy "old open rule" on public.profiles for select using (true);
 `)
 
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql', '0010_attendance.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 // run twice to prove re-runnable
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql', '0010_attendance.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 
@@ -324,6 +324,33 @@ check('Super Admin changes a price', (await as('admin', 'update public.products 
 check('NU cannot delete a prescription', (await as('bina', 'delete from public.prescriptions returning 1')).length, 0)
 check('Coach deletes one, with its products', [(await as('coach', 'delete from public.prescriptions where id = $1 returning 1', [plan])).length, (await lines('bina')).length], [1, 0])
 await prescribe('coach', bina, [item(tea, 1)])
+
+// --- Attendance (0010) ---
+const MARK = 'select public.mark_attendance($1, $2, $3, $4)'
+const mark = (who, target, day, place, kg = null) => as(who, MARK, [target, day, place, kg])
+const ownDays = (who) => as(who, 'select day::text, place, weight_kg::float8 kg from public.daily_checkins where profile_id = auth.uid() order by day')
+await mark('coach', bina, '2026-01-05', 'club')
+await mark('coach', bina, '2026-01-05', 'club', 63.4)
+await mark('coach', bina, '2026-01-06', 'home', 63.1)
+check('Marking twice keeps one line a day; the member sees it', await ownDays('bina'), [{ day: '2026-01-05', place: 'club', kg: 63.4 }, { day: '2026-01-06', place: 'home', kg: 63.1 }])
+const sheet = async (who, day, id) => (await as(who, 'select place, last_weight::float8 lw, last_weight_on::text lwo, last_visit::text lv, visits::int v from public.attendance_sheet($1) where id = $2', [day, id]))
+check('Day sheet: last weight, last visit; home is not a visit', await sheet('coach', '2026-01-07', bina), [{ place: null, lw: 63.1, lwo: '2026-01-06', lv: '2026-01-05', v: 1 }])
+check('Last weight also comes from body readings', (await sheet('coach', '2026-12-31', bina))[0].lwo.startsWith('2026-12'), true)
+await mark('coach', ids.p1, '2026-01-05', 'club')
+check('Coach marks two levels down', (await ownDays('p1')).length, 1)
+await mark('admin', ids.coach2, '2026-01-05', 'club', 70)
+check('Super Admin marks a Coach', (await ownDays('coach2')).length, 1)
+check('The sheet lists only people you can see', [(await as('coach', 'select 1 from public.attendance_sheet($1) where id = $2', ['2026-01-05', ids.coach2])).length, (await as('bina', 'select 1 from public.attendance_sheet($1)', ['2026-01-05'])).length], [0, 1])
+await fails('NU cannot mark themselves', 'bina', MARK, [bina, '2026-01-08', 'club', null])
+await fails('Associate cannot mark attendance', 's1', MARK, [ids.p1, '2026-01-08', 'club', null])
+await fails('Coach cannot mark another team', 'coach', MARK, [ids.coach2, '2026-01-08', 'club', null])
+await fails('Future date refused', 'admin', MARK, [bina, '2999-01-01', 'club', null])
+await fails('Home needs a weight', 'coach', MARK, [bina, '2026-01-08', 'home', null])
+await fails('Impossible weight refused', 'coach', MARK, [bina, '2026-01-08', 'club', 634])
+await fails('No direct writing', 'coach', `insert into public.daily_checkins(profile_id, day, place) values ($1, '2026-01-09', 'club')`, [bina])
+await mark('coach', bina, '2026-01-06', null)
+check('A mark can be removed', (await ownDays('bina')).length, 1)
+await fails('Logged-out visitors get nothing', null, 'select * from public.attendance_sheet($1)', ['2026-01-05'])
 
 await db.query(`select set_config('request.jwt.claim.sub', '', false)`) // as the server
 await db.query('delete from public.prospects where logged_by_id = $1', [ids.coach2])

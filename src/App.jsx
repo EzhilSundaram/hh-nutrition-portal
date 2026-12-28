@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import FullScreenLoader from './components/FullScreenLoader'
 import { useAuth } from './context/useAuth'
+import Attendance from './pages/Attendance'
 import Dashboard from './pages/Dashboard'
 import ForgotPassword from './pages/ForgotPassword'
 import Login from './pages/Login'
@@ -46,6 +47,14 @@ export default function App() {
         element={
           <RequireAuth roles={['super_admin']}>
             <Members />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/attendance"
+        element={
+          <RequireAuth roles={['coach', 'super_admin']}>
+            <Attendance />
           </RequireAuth>
         }
       />

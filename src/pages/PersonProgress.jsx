@@ -15,6 +15,7 @@ import {
   OwnDetailsDialog,
   ReadingDialog,
 } from '../components/NewUserDialogs'
+import AttendanceHistory from '../components/AttendanceHistory'
 import Prescriptions from '../components/Prescriptions'
 import RoleBadge from '../components/RoleBadge'
 import { useAuth } from '../context/useAuth'
@@ -187,6 +188,8 @@ export default function PersonProgress({ backTo, backLabel }) {
           </section>
 
           <Prescriptions person={person} isSelf={isSelf} />
+
+          <AttendanceHistory person={person} />
 
           <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-950/10 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3">

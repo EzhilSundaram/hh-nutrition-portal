@@ -412,7 +412,7 @@ export function DeleteNewUserDialog({ person, onClose, onDeleted }) {
       onClose={onClose}
       onDone={() => onDeleted(`${person.full_name} was deleted.`)}
     >
-      This permanently removes <strong>{person.full_name}</strong>, all their body-parameter history, wellness plans and notes, and their login if they have one.{' '}
+      This permanently removes <strong>{person.full_name}</strong>, all their body-parameter history, attendance, wellness plans and notes, and their login if they have one.{' '}
       <strong>This can't be undone.</strong>
     </ConfirmDelete>
   )

@@ -14,6 +14,7 @@ All files are safe to run again, but if you re-run `0002`, `0005` or `0007`, re-
 | `0007_counselling_and_notes.sql` | Counsellor and recommendation, weekly readings for every role, notes on each reading day |
 | `0008_hh_id_and_self_entry.sql` | HH ID; members add their own readings; NU and PU can become Coach directly |
 | `0009_products_and_prescriptions.sql` | Product master and prescriptions. The version with your prices is `supabase/private/0009_with_my_products.sql`, kept off GitHub |
+| `0010_attendance.sql` | Daily attendance (club or home) with weight |
 
 ## How to apply them
 
