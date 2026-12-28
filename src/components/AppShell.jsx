@@ -11,18 +11,30 @@ const NAV = [
   { to: '/dashboard', label: 'Dashboard' },
   {
     label: 'Daily Tracking',
-    roles: ['coach', 'super_admin'],
     items: [
-      { to: '/attendance', label: 'Attendance' },
-      { to: '/food', label: 'Food' },
+      { to: '/attendance', label: 'Attendance', roles: ['coach', 'super_admin'] },
+      { to: '/food', label: 'Food', roles: ['coach', 'super_admin'] },
     ],
   },
-  { to: '/new-users', label: 'New Users', roles: ['coach', 'super_admin'] },
-  { to: '/readings', label: 'Readings', roles: ['associate', 'coach', 'super_admin'] },
+  { label: 'Weekly Tracking', items: [{ to: '/readings', label: 'Readings', roles: ['associate', 'coach', 'super_admin'] }] },
+  {
+    label: 'User Management',
+    items: [
+      { to: '/new-users', label: 'New Users', roles: ['coach', 'super_admin'] },
+      { to: '/members', label: 'Members', roles: ['super_admin'] },
+    ],
+  },
   { to: '/my-progress', label: 'My progress' },
-  { to: '/members', label: 'Members', roles: ['super_admin'] },
-  { label: 'Settings', roles: ['super_admin'], items: [{ to: '/products', label: 'Products' }] },
+  { label: 'Settings', items: [{ to: '/products', label: 'Products', roles: ['super_admin'] }] },
 ]
+
+/** The menu for one role. A group with nothing in it for them is left out. */
+function linksFor(role) {
+  const allowed = (item) => !item.roles || item.roles.includes(role)
+  return NAV.map((item) => (item.items ? { ...item, items: item.items.filter(allowed) } : item)).filter(
+    (item) => !item.items || item.items.length > 0,
+  )
+}
 
 /** Page frame for signed-in screens: header with brand, navigation, user and sign-out. */
 export default function AppShell({ children, wide = false }) {
@@ -30,9 +42,9 @@ export default function AppShell({ children, wide = false }) {
   const [signOutError, setSignOutError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const name = displayName(profile, user)
-  const links = NAV.filter((item) => !item.roles || item.roles.includes(profile?.role))
+  const links = linksFor(profile?.role)
   // A long menu gets its own line on every screen, so the name and Sign out stay at the top right.
-  const longMenu = links.length > 5
+  const longMenu = links.length > 4
   const width = wide ? 'max-w-6xl' : 'max-w-5xl'
 
   async function handleSignOut() {

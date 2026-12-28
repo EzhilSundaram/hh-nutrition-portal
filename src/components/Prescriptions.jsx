@@ -55,7 +55,7 @@ export default function Prescriptions({ person, isSelf }) {
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-950/10 sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl font-medium text-pine-950">Wellness plans</h2>
+        <h2 className="font-display text-2xl font-medium text-pine-950">Wellness/Food plans</h2>
         {data?.canPrescribe ? (
           <button type="button" className="btn-primary" onClick={() => setDialog({ type: 'new' })}>
             <Plus className="size-4" aria-hidden="true" /> New Wellness/Food plan
