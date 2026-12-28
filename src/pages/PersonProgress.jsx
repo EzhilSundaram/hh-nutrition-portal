@@ -15,6 +15,7 @@ import {
   OwnDetailsDialog,
   ReadingDialog,
 } from '../components/NewUserDialogs'
+import Prescriptions from '../components/Prescriptions'
 import RoleBadge from '../components/RoleBadge'
 import { useAuth } from '../context/useAuth'
 import { ageFrom, formatDay, getPerson, MEASURES } from '../lib/new-users'
@@ -184,6 +185,8 @@ export default function PersonProgress({ backTo, backLabel }) {
               {person.counsellor_recommendation || 'No recommendation yet.'}
             </p>
           </section>
+
+          <Prescriptions person={person} isSelf={isSelf} />
 
           <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-950/10 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3">

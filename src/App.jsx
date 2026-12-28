@@ -7,6 +7,7 @@ import Login from './pages/Login'
 import Members from './pages/Members'
 import NewUsers from './pages/NewUsers'
 import PersonProgress from './pages/PersonProgress'
+import Products from './pages/Products'
 import Readings from './pages/Readings'
 import SetPassword from './pages/SetPassword'
 
@@ -45,6 +46,14 @@ export default function App() {
         element={
           <RequireAuth roles={['super_admin']}>
             <Members />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/products"
+        element={
+          <RequireAuth roles={['super_admin']}>
+            <Products />
           </RequireAuth>
         }
       />

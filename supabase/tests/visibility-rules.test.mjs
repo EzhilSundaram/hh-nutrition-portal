@@ -28,11 +28,11 @@ await db.exec(`
   create policy "old open rule" on public.profiles for select using (true);
 `)
 
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 // run twice to prove re-runnable
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 
@@ -282,6 +282,49 @@ await fails('Outsider cannot change the HH ID', 's1', 'select public.save_hh_id(
 check('NU edits own profession and birth date', (await as('bina', `update public.profiles set profession = 'Teacher', date_of_birth = '1990-01-01' where id = $1 returning 1`, [bina])).length, 1)
 check('NU to Coach can be requested', (await as('coach', `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'nu', 'coach') returning 1`, [bina])).length, 1)
 
+// --- Products and prescriptions (0009) ---
+const product = async (name, vp, mrp, p25) =>
+  (await db.query(`insert into public.products(category, name, vp, mrp, retail_price, price_15, price_25, price_35, price_42, price_50)
+    values ('Test', $1, $2, $3, $3, $3, $4, 3, 2, 1) returning id`, [name, vp, mrp, p25])).rows[0].id
+const [shake, tea, oldTea] = [await product('Shake', 21.75, 100, 80), await product('Tea', 7.8, 50, 40), await product('Old tea', 1, 10, 8)]
+await db.query('update public.products set active = false where id = $1', [oldTea])
+const item = (product_id, qty, extra = {}) => ({ product_id, qty, ...extra })
+const prescribe = (who, target, items, id = null, level = '25') =>
+  as(who, 'select public.save_prescription($1, $2, $3, $4, $5, $6, $7) id', [id, target, 'December plan', '2026-12-28', level, '', JSON.stringify(items)])
+const lines = (who) => as(who, 'select name, qty, unit_price::float8 price, vp::float8 vp from public.prescription_items order by name')
+const [{ id: plan }] = await prescribe('coach', bina, [item(shake, 2, { unit_price: 1 }), item(tea, 1)])
+check('NU sees their prescription at the real price', await lines('bina'), [{ name: 'Shake', qty: 2, price: 80, vp: 21.75 }, { name: 'Tea', qty: 1, price: 40, vp: 7.8 }])
+check('...but not the product price list', (await as('bina', 'select 1 from public.products')).length, 0)
+check('Associate does not see the price list', (await as('s1', 'select 1 from public.products')).length, 0)
+check('Coach sees the product list', (await as('coach', 'select 1 from public.products')).length, 3)
+check('Counsellor sees the prescription', (await lines('coach2')).length, 2)
+check('Outsider does not', (await lines('s1')).length, 0)
+await db.query('update public.products set price_25 = 999 where id = $1', [shake])
+check('Old prescription keeps its price', (await lines('bina'))[0].price, 80)
+await prescribe('admin', ids.coach2, [item(shake, 1)], null, 'mrp')
+check('Super Admin prescribes for a Coach, who sees it', (await as('coach2', 'select name from public.prescriptions where profile_id = $1', [ids.coach2])).length, 1)
+await fails('Coach cannot prescribe two levels down', 'coach', 'select public.save_prescription(null, $1, $2, $3, $4, null, $5)', [ids.p1, 'x', '2026-12-28', 'mrp', JSON.stringify([item(shake, 1)])])
+const tryPlan = (label, who, target, items, id = null) =>
+  fails(label, who, 'select public.save_prescription($1, $2, $3, $4, $5, null, $6)', [id, target, 'x', '2026-12-28', 'mrp', JSON.stringify(items)])
+await tryPlan('Coach cannot prescribe for themselves', 'coach', ids.coach, [item(shake, 1)])
+await tryPlan('NU cannot prescribe', 'bina', bina, [item(shake, 1)])
+await tryPlan('Counsellor cannot prescribe', 'coach2', bina, [item(shake, 1)])
+await tryPlan('Empty prescription refused', 'coach', bina, [])
+await tryPlan('Hidden product refused', 'coach', bina, [item(oldTea, 1)])
+await tryPlan('Zero quantity refused', 'coach', bina, [item(shake, 0)])
+await tryPlan("Cannot move a prescription to someone else", 'admin', ids.p1, [item(shake, 1)], plan)
+check('A failed save changes nothing', (await lines('bina')).length, 2)
+await prescribe('coach', bina, [item(tea, 3)], plan)
+check('Editing replaces the products', await lines('bina'), [{ name: 'Tea', qty: 3, price: 40, vp: 7.8 }])
+await fails('NU cannot write the table directly', 'bina', `update public.prescriptions set name = 'x' where id = $1`, [plan])
+await fails('Coach cannot write items directly', 'coach', 'update public.prescription_items set unit_price = 1', [])
+await fails('Coach cannot add products', 'coach', `insert into public.products(category, name, mrp, retail_price, price_15, price_25, price_35, price_42, price_50) values ('a', 'b', 1, 1, 1, 1, 1, 1, 1)`, [])
+check('Coach cannot change prices', (await as('coach', 'update public.products set mrp = 1 returning 1')).length, 0)
+check('Super Admin changes a price', (await as('admin', 'update public.products set mrp = 55 where id = $1 returning 1', [tea])).length, 1)
+check('NU cannot delete a prescription', (await as('bina', 'delete from public.prescriptions returning 1')).length, 0)
+check('Coach deletes one, with its products', [(await as('coach', 'delete from public.prescriptions where id = $1 returning 1', [plan])).length, (await lines('bina')).length], [1, 0])
+await prescribe('coach', bina, [item(tea, 1)])
+
 await db.query(`select set_config('request.jwt.claim.sub', '', false)`) // as the server
 await db.query('delete from public.prospects where logged_by_id = $1', [ids.coach2])
 await db.query('delete from public.profiles where id = $1', [ids.coach2])
@@ -289,6 +332,8 @@ check('Notes stay when their author is deleted', await as('bina', `select author
 check('...and the counsellor becomes blank', await as('bina', 'select counselled_by_id c from public.profiles'), [{ c: null }])
 await as('coach', 'select public.delete_new_user($1)', [bina])
 check('Deleting the person removes their notes', (await db.query('select count(*)::int n from public.body_notes')).rows, [{ n: 1 }])
+
+check('...and their prescriptions', (await db.query('select count(*)::int n from public.prescriptions where profile_id = $1', [bina])).rows, [{ n: 0 }])
 
 console.log(failures ? `\n${failures} FAILED` : '\nAll checks passed')
 process.exit(failures ? 1 : 0)

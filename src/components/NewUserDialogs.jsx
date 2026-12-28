@@ -377,7 +377,7 @@ export function ReadingDialog({ person, reading, lastHeight, onClose, onSaved })
   )
 }
 
-function ConfirmDelete({ title, children, action, onClose, onDone }) {
+export function ConfirmDelete({ title, children, action, onClose, onDone }) {
   const [error, setError] = useState('')
   const [deleting, setDeleting] = useState(false)
 
@@ -412,7 +412,7 @@ export function DeleteNewUserDialog({ person, onClose, onDeleted }) {
       onClose={onClose}
       onDone={() => onDeleted(`${person.full_name} was deleted.`)}
     >
-      This permanently removes <strong>{person.full_name}</strong>, all their body-parameter history and notes, and their login if they have one.{' '}
+      This permanently removes <strong>{person.full_name}</strong>, all their body-parameter history, prescriptions and notes, and their login if they have one.{' '}
       <strong>This can't be undone.</strong>
     </ConfirmDelete>
   )
@@ -441,7 +441,7 @@ export function DeleteNoteDialog({ note, onClose, onDeleted }) {
 }
 
 /** A small one-form dialog: runs `action`, then `onSaved(message)`. */
-function FormDialog({ title, description, label, busyLabel, action, onClose, onSaved, children }) {
+export function FormDialog({ title, description, label, busyLabel, action, onClose, onSaved, children }) {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 

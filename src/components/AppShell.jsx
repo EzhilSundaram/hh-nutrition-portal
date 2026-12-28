@@ -13,6 +13,7 @@ const NAV = [
   { to: '/readings', label: 'Readings', roles: ['associate', 'coach', 'super_admin'] },
   { to: '/my-progress', label: 'My progress' },
   { to: '/members', label: 'Members', roles: ['super_admin'] },
+  { to: '/products', label: 'Products', roles: ['super_admin'] },
 ]
 
 /** Page frame for signed-in screens: header with brand, navigation, user and sign-out. */

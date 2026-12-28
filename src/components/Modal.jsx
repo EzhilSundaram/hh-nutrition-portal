@@ -5,7 +5,7 @@ import { X } from 'lucide-react'
 export default function Modal({ title, description, onClose, children, size = 'md', busy = false }) {
   const panel = useRef(null)
   const latest = useRef({ onClose, busy })
-  const widths = { sm: 'max-w-md', md: 'max-w-2xl' }
+  const widths = { sm: 'max-w-md', md: 'max-w-2xl', lg: 'max-w-4xl' }
 
   useEffect(() => {
     latest.current = { onClose, busy }
