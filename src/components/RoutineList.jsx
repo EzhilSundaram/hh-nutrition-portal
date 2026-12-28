@@ -16,7 +16,7 @@ export function StepDetails({ step }) {
   )
 }
 
-/** A plan's daily routine, for reading. */
+/** A food plan, for reading. */
 export default function RoutineList({ routine }) {
   return (
     <ol className="divide-y divide-pine-950/5">

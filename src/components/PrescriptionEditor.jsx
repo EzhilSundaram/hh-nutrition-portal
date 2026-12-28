@@ -1,27 +1,34 @@
-import { useEffect, useMemo, useState } from 'react'
-import { LoaderCircle, Minus, Plus, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, LoaderCircle, Minus, Plus, Search } from 'lucide-react'
 import Modal from './Modal'
 import { Alert, Field } from './FormControls'
+import { saveRoutine } from '../lib/food'
+import { routineProducts } from '../lib/food-rules'
 import { formatDay, today } from '../lib/new-users'
-import { formatRupees, levelLabel, levelTotals, listProducts, PRICE_LEVELS, savePrescription } from '../lib/prescriptions'
+import { chosenFrom, formatRupees, levelLabel, levelTotals, listProducts, PRICE_LEVELS, savePrescription } from '../lib/prescriptions'
 
-/** Fill in quantities against the product master, like a copy of the order sheet. */
-export default function PrescriptionEditor({ person, prescription, copyOf, lastLevel, onClose, onSaved }) {
+/**
+ * Quantities and totals for a plan, starting with the products its food plan uses.
+ * For a new plan, `routine` is its unsaved food plan and is saved along with it.
+ */
+export default function PrescriptionEditor({ person, prescription, copyOf, draft, routine, intro, lastLevel, onBack, onClose, onSaved }) {
   const from = prescription ?? copyOf
-  const [values, setValues] = useState({
+  const [values, setValues] = useState(draft?.values ?? {
     name: prescription?.name ?? `Wellness plan ${formatDay(today())}`,
     prescribed_on: prescription?.prescribed_on ?? today(),
     price_level: from?.price_level ?? lastLevel ?? 'mrp',
     notes: from?.notes ?? '',
   })
   // product id → { qty, directions }
-  const [chosen, setChosen] = useState(() =>
-    Object.fromEntries((from?.items ?? []).map((i) => [i.product_id, { qty: i.qty, directions: i.directions ?? '' }])),
-  )
+  const [chosen, setChosen] = useState(() => draft?.chosen ?? chosenFrom(from?.items))
+  // Products in the food plan → the steps that use them.
+  const [needed] = useState(() => routineProducts(routine ?? prescription?.routine))
   const [products, setProducts] = useState(null)
   const [query, setQuery] = useState('')
-  const [chosenOnly, setChosenOnly] = useState(Boolean(prescription))
-  const [dirty, setDirty] = useState(false)
+  const [chosenOnly, setChosenOnly] = useState(Boolean(prescription) || needed.size > 0)
+  const [dirty, setDirty] = useState(Boolean(draft))
+  // Set once the plan itself is saved, so a retry can't create it twice.
+  const savedId = useRef(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -76,16 +83,18 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
     const byCategory = new Map()
     for (const p of products ?? []) {
       if (q && ![p.name, p.category, p.code].some((v) => v?.toLowerCase().includes(q))) continue
-      if (!q && chosenOnly && !chosen[p.id]) continue
+      if (!q && chosenOnly && !chosen[p.id] && !needed.has(p.id)) continue
       byCategory.set(p.category, [...(byCategory.get(p.category) ?? []), p])
     }
     return [...byCategory]
-  }, [products, query, chosenOnly, chosen])
+  }, [products, query, chosenOnly, chosen, needed])
+  const missing = (products ?? []).filter((p) => needed.has(p.id) && !chosen[p.id])
   const field = PRICE_LEVELS.find((l) => l.value === values.price_level).field
 
   function close() {
-    if (dirty && !window.confirm('Close without saving this wellness plan?')) return
-    onClose()
+    if (savedId.current) return onSaved('The plan is saved, but without its food plan. Click “Edit food plan” to add it.')
+    if (dirty && !window.confirm('Close without saving this wellness plan?')) return undefined
+    return onClose()
   }
 
   async function handleSubmit(event) {
@@ -93,12 +102,17 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
     if (!values.name.trim()) return setError('Give the wellness plan a name.')
     if (!values.prescribed_on) return setError('Choose a date.')
     if (lines.length === 0) return setError('Enter a quantity for at least one product.')
+    if (missing.length && !window.confirm(`No quantity for:\n${missing.map((p) => `• ${p.name}`).join('\n')}\n\nSave without them?`)) return undefined
     setSaving(true)
     setError('')
     try {
       const items = lines.map((l) => ({ product_id: l.id, ...chosen[l.id] }))
-      const id = await savePrescription(person.id, prescription?.id, values, items)
-      onSaved(`“${values.name.trim()}” saved.`, id)
+      const id = await savePrescription(person.id, prescription?.id ?? savedId.current, values, items)
+      if (routine) {
+        savedId.current = id
+        await saveRoutine(id, routine)
+      }
+      onSaved(`“${values.name.trim()}” saved.`)
     } catch (err) {
       setError(err.message)
       setSaving(false)
@@ -112,13 +126,14 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
 
   return (
     <Modal
-      title={prescription ? 'Edit wellness plan' : 'New wellness plan'}
-      description={person.full_name}
+      title={prescription ? 'Edit quantities' : 'New wellness plan'}
+      description={onBack ? `${person.full_name} · Step 2 of 2: Quantities` : person.full_name}
       onClose={close}
       busy={saving}
       size="lg"
     >
       <form onSubmit={handleSubmit} noValidate>
+        {intro ? <p className="mb-4 rounded-2xl bg-gold-100 px-4 py-3 text-sm font-medium text-gold-700">{intro}</p> : null}
         <div className="grid gap-4 sm:grid-cols-3">
           <Field id="rx-name" label="Name">
             <input id="rx-name" className="field" maxLength={120} value={values.name} onChange={update('name')} onKeyDown={noEnter} />
@@ -134,11 +149,6 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
                 </option>
               ))}
             </select>
-          </Field>
-        </div>
-        <div className="mt-4">
-          <Field id="rx-notes" label="Notes" hint="Ask about medical conditions, pregnancy and regular medicines first. If any, they should check with their doctor.">
-            <textarea id="rx-notes" className="field min-h-16 resize-y" maxLength={2000} value={values.notes} onChange={update('notes')} />
           </Field>
         </div>
 
@@ -157,7 +167,7 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
           </label>
           <label className="flex items-center gap-2 text-sm font-medium text-pine-900">
             <input type="checkbox" className="size-4 accent-pine-800" checked={chosenOnly} onChange={(e) => setChosenOnly(e.target.checked)} />
-            Only chosen ({lines.length})
+            Only this plan's products ({lines.length + missing.length})
           </label>
         </div>
 
@@ -167,7 +177,7 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
           </p>
         ) : groups.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted">
-            {products.length === 0 ? 'No products yet.' : query ? 'No product matches.' : 'Nothing chosen yet. Untick “Only chosen” to see all products.'}
+            {products.length === 0 ? 'No products yet.' : query ? 'No product matches.' : 'Nothing chosen yet. Untick “Only this plan\'s products” to see all products.'}
           </p>
         ) : (
           groups.map(([category, rows]) => (
@@ -184,6 +194,8 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
                           <p className="text-xs text-muted tabular-nums">
                             {formatRupees(p[field])} · {p.vp} VP{p.code ? ` · ${p.code}` : ''}
                           </p>
+                          {needed.has(p.id) ? <p className="text-xs break-words text-pine-700">{needed.get(p.id).join(', ')}</p> : null}
+                          {needed.has(p.id) && !qty ? <p className="text-xs font-semibold text-gold-700">Fill in the quantity</p> : null}
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
                           <button
@@ -233,6 +245,12 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
           ))
         )}
 
+        <div className="mt-6">
+          <Field id="rx-notes" label="Notes" hint="Ask about medical conditions, pregnancy and regular medicines first. If any, they should check with their doctor.">
+            <textarea id="rx-notes" className="field min-h-16 resize-y" maxLength={2000} value={values.notes} onChange={update('notes')} />
+          </Field>
+        </div>
+
         <div className="sticky -bottom-5 z-10 -mx-5 mt-6 -mb-5 border-t border-pine-950/10 bg-white px-5 py-4 sm:-bottom-7 sm:-mx-7 sm:-mb-7 sm:px-7">
           {error ? (
             <div className="mb-3">
@@ -248,10 +266,17 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
                 {totals.vp} VP · {lines.length} {lines.length === 1 ? 'product' : 'products'}
               </p>
             </div>
-            <button type="submit" className="btn-primary min-w-32" disabled={saving || products === null}>
-              {saving ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : null}
-              {saving ? 'Saving…' : 'Save'}
-            </button>
+            <div className="flex gap-2">
+              {onBack ? (
+                <button type="button" className="btn-secondary" disabled={saving || products === null} onClick={() => onBack({ values, chosen })}>
+                  <ArrowLeft className="size-4" aria-hidden="true" /> Back
+                </button>
+              ) : null}
+              <button type="submit" className="btn-primary sm:min-w-32" disabled={saving || products === null}>
+                {saving ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : null}
+                {saving ? 'Saving…' : 'Save'}
+              </button>
+            </div>
           </div>
           {lines.length ? (
             <details className="mt-2 text-sm">

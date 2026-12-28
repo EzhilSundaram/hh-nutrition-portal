@@ -77,7 +77,7 @@ export default function Dashboard() {
               Mark who came to the club today, and record their weight.
             </LinkCard>
             <LinkCard to="/food" title="Food tracking" icon={Utensils}>
-              Check each person's daily routine, and mark every step done or missed.
+              Check each person's food plan, and mark every step done or missed.
             </LinkCard>
             <LinkCard to="/new-users" title="New Users" icon={Sprout}>
               Add people on a trial, book their programme, and track their body parameters over time.

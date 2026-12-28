@@ -65,6 +65,10 @@ export async function getPrescriptions(profileId) {
   return { list, canPrescribe: canPrescribe === true }
 }
 
+/** Saved products → the editor's shape: product id → { qty, directions }. */
+export const chosenFrom = (items = []) =>
+  Object.fromEntries(items.map((i) => [i.product_id, { qty: i.qty, directions: i.directions ?? '' }]))
+
 /** Prices are looked up by the database, so only products, quantities and directions are sent. */
 export const savePrescription = (profileId, id, v, items) =>
   run(

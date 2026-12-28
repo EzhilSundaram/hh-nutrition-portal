@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import { STEPS } from './food-rules'
+import { routineSteps } from './food-rules'
 
 async function run(query) {
   const { data, error } = await query
@@ -26,15 +26,12 @@ export const markFood = (id, day, steps, done, litres) =>
 export const getFoodDays = (id) =>
   run(supabase.from('daily_food').select('day, steps, water_l').eq('profile_id', id).order('day', { ascending: false }).limit(90))
 
-export const saveRoutine = (planId, steps) =>
+export const saveRoutine = (planId, routine) =>
   run(
     supabase.rpc('save_routine', {
       p_plan: planId,
       p_routine: Object.fromEntries(
-        STEPS.map(({ key }) => {
-          const s = steps.find((x) => x.key === key)
-          return [key, { on: s.on, note: s.note, litres: s.litres, products: s.products.map(({ id }) => ({ id })) }]
-        }),
+        routineSteps(routine).map((s) => [s.key, { on: s.on, note: s.note, litres: s.litres, products: s.products.map(({ id }) => ({ id })) }]),
       ),
     }),
   )

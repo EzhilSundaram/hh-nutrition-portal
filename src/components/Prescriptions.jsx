@@ -3,8 +3,11 @@ import { Copy, ListChecks, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-rea
 import { Alert } from './FormControls'
 import { ConfirmDelete } from './NewUserDialogs'
 import PrescriptionEditor from './PrescriptionEditor'
+import PlanWizard from './PlanWizard'
 import RoutineEditor from './RoutineEditor'
 import RoutineList from './RoutineList'
+import { saveRoutine } from '../lib/food'
+import { routineProducts } from '../lib/food-rules'
 import { formatDay } from '../lib/new-users'
 import { deletePrescription, formatRupees, getPrescriptions, levelLabel, savedTotals } from '../lib/prescriptions'
 import { ROLE_LABELS } from '../lib/roles'
@@ -38,14 +41,15 @@ export default function Prescriptions({ person, isSelf }) {
     void load()
   }
 
-  // A new plan goes straight on to its daily routine; a copy starts from the old one.
-  async function planSaved(message, id) {
-    const { prescription, copyOf } = dialog
-    close()
-    setNotice(message)
-    const result = await load()
-    const plan = prescription ? null : result?.list.find((p) => p.id === id)
-    if (plan && 'routine' in plan) setDialog({ type: 'routine', prescription: plan, startFrom: copyOf?.routine })
+  // Products new to the food plan still need a quantity, so the quantities open next.
+  async function saveFoodPlan(plan, routine) {
+    await saveRoutine(plan.id, routine)
+    const saved = (await load())?.list.find((p) => p.id === plan.id)
+    const inPlan = new Set(plan.items.map((i) => i.product_id))
+    const before = routineProducts(plan.routine)
+    const added = [...routineProducts(routine).keys()].filter((id) => !before.has(id) && !inPlan.has(id))
+    setNotice('Food plan saved.')
+    setDialog(saved && added.length ? { type: 'edit', prescription: saved, intro: 'Food plan saved. Now fill in the quantity for the products you added.' } : null)
   }
 
   return (
@@ -53,7 +57,7 @@ export default function Prescriptions({ person, isSelf }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-2xl font-medium text-pine-950">Wellness plans</h2>
         {data?.canPrescribe ? (
-          <button type="button" className="btn-primary" onClick={() => setDialog({ type: 'edit' })}>
+          <button type="button" className="btn-primary" onClick={() => setDialog({ type: 'new' })}>
             <Plus className="size-4" aria-hidden="true" /> New wellness plan
           </button>
         ) : null}
@@ -120,14 +124,12 @@ export default function Prescriptions({ person, isSelf }) {
                 </div>
               </dl>
               {p.notes ? <p className="mt-3 text-sm leading-6 break-words whitespace-pre-line text-ink">{p.notes}</p> : null}
-              {'routine' in p ? (
-                <details className="mt-4 rounded-xl bg-sand-50 px-4 py-3 ring-1 ring-pine-950/5">
-                  <summary className="cursor-pointer text-sm font-semibold text-pine-950">Daily routine</summary>
-                  <div className="mt-2">
-                    <RoutineList routine={p.routine} />
-                  </div>
-                </details>
-              ) : null}
+              <details className="mt-4 rounded-xl bg-sand-50 px-4 py-3 ring-1 ring-pine-950/5">
+                <summary className="cursor-pointer text-sm font-semibold text-pine-950">Food plan</summary>
+                <div className="mt-2">
+                  <RoutineList routine={p.routine} />
+                </div>
+              </details>
               {p.created_by_name ? (
                 <p className="mt-2 text-xs text-muted">
                   By {p.created_by_name} ({ROLE_LABELS[p.created_by_role] ?? p.created_by_role})
@@ -135,15 +137,13 @@ export default function Prescriptions({ person, isSelf }) {
               ) : null}
               {data.canPrescribe ? (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'edit', prescription: p })}>
-                    <Pencil className="size-4" aria-hidden="true" /> Edit
+                  <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'routine', prescription: p })}>
+                    <ListChecks className="size-4" aria-hidden="true" /> Edit food plan
                   </button>
-                  {'routine' in p ? (
-                    <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'routine', prescription: p })}>
-                      <ListChecks className="size-4" aria-hidden="true" /> Edit routine
-                    </button>
-                  ) : null}
-                  <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'edit', copyOf: p })}>
+                  <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'edit', prescription: p })}>
+                    <Pencil className="size-4" aria-hidden="true" /> Edit quantities
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'new', copyOf: p })}>
                     <Copy className="size-4" aria-hidden="true" /> Copy to new
                   </button>
                   <button
@@ -160,18 +160,34 @@ export default function Prescriptions({ person, isSelf }) {
         )
       })}
 
+      {dialog?.type === 'new' ? (
+        <PlanWizard
+          person={person}
+          copyOf={dialog.copyOf}
+          lastLevel={data?.list[0]?.price_level}
+          onClose={close}
+          onSaved={done}
+        />
+      ) : null}
       {dialog?.type === 'edit' ? (
         <PrescriptionEditor
           person={person}
           prescription={dialog.prescription}
-          copyOf={dialog.copyOf}
-          lastLevel={data?.list[0]?.price_level}
+          intro={dialog.intro}
           onClose={close}
-          onSaved={planSaved}
+          onSaved={done}
         />
       ) : null}
       {dialog?.type === 'routine' ? (
-        <RoutineEditor plan={dialog.prescription} startFrom={dialog.startFrom} onClose={close} onSaved={done} />
+        <RoutineEditor
+          title="Food plan"
+          description={dialog.prescription.name}
+          routine={dialog.prescription.routine}
+          usedIds={dialog.prescription.items.map((i) => i.product_id)}
+          submitLabel="Save food plan"
+          onClose={close}
+          onSubmit={(routine) => saveFoodPlan(dialog.prescription, routine)}
+        />
       ) : null}
       {dialog?.type === 'delete' ? (
         <ConfirmDelete

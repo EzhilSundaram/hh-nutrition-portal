@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
-import { LoaderCircle, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { LoaderCircle } from 'lucide-react'
 import Modal from './Modal'
+import ProductPicker from './ProductPicker'
 import { Alert } from './FormControls'
-import { saveRoutine } from '../lib/food'
 import { parseLitres, routineSteps, stepName, WATER } from '../lib/food-rules'
 import { listProducts } from '../lib/prescriptions'
 
-/** Products and a recommendation for each step of the day. */
-export default function RoutineEditor({ plan, startFrom, onClose, onSaved }) {
+/** The food plan: products and a recommendation for each step of the day. onSubmit gets the finished plan. */
+export default function RoutineEditor({ title, description, routine, startDirty = false, usedIds, submitLabel, onClose, onSubmit }) {
   const [steps, setSteps] = useState(() =>
-    routineSteps(startFrom ?? plan.routine).map((s) => ({ ...s, litres: s.litres ?? '' })),
+    routineSteps(routine).map((s) => ({ ...s, litres: s.litres ?? '' })),
   )
   const [products, setProducts] = useState([])
-  const [dirty, setDirty] = useState(Boolean(startFrom))
+  const [dirty, setDirty] = useState(startDirty)
+  const [openStep, setOpenStep] = useState(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -26,26 +27,12 @@ export default function RoutineEditor({ plan, startFrom, onClose, onSaved }) {
     }
   }, [])
 
-  // This plan's own products first, then the whole list by category.
-  const groups = useMemo(() => {
-    const mine = new Set(plan.items.map((i) => i.product_id))
-    const byGroup = new Map([['In this plan', products.filter((p) => mine.has(p.id))]])
-    for (const p of products) if (!mine.has(p.id)) byGroup.set(p.category, [...(byGroup.get(p.category) ?? []), p])
-    return [...byGroup].filter(([, list]) => list.length)
-  }, [plan.items, products])
-
   function change(key, values) {
     setSteps((current) => current.map((s) => (s.key === key ? { ...s, ...values } : s)))
     setDirty(true)
   }
-  function addProduct(step, id) {
-    const product = products.find((p) => p.id === id)
-    if (product && !step.products.some((p) => p.id === id)) {
-      change(step.key, { products: [...step.products, { id, name: product.name }] })
-    }
-  }
   function close() {
-    if (dirty && !window.confirm('Close without saving this daily routine?')) return
+    if (dirty && !window.confirm('Close without saving this food plan?')) return
     onClose()
   }
 
@@ -57,8 +44,7 @@ export default function RoutineEditor({ plan, startFrom, onClose, onSaved }) {
     setSaving(true)
     setError('')
     try {
-      await saveRoutine(plan.id, steps.map((s) => ({ ...s, litres: s.key === WATER ? litres : null })))
-      onSaved('Daily routine saved.')
+      await onSubmit(Object.fromEntries(steps.map((s) => [s.key, { ...s, litres: s.key === WATER ? litres : null }])))
     } catch (err) {
       setError(err.message)
       setSaving(false)
@@ -68,13 +54,14 @@ export default function RoutineEditor({ plan, startFrom, onClose, onSaved }) {
 
   return (
     <Modal
-      title="Daily routine"
-      description={`${plan.name}. Add products and a recommendation where needed. Untick a step to leave it out.`}
+      title={title}
+      description={description}
       onClose={close}
       busy={saving}
       size="lg"
     >
       <form onSubmit={handleSubmit} noValidate>
+        <p className="mb-4 text-sm text-muted">Choose products and write a recommendation where needed. Untick a step to leave it out.</p>
         <ol className="divide-y divide-pine-950/10">
           {steps.map((s) => (
             <li key={s.key} className="py-4 first:pt-0">
@@ -106,42 +93,15 @@ export default function RoutineEditor({ plan, startFrom, onClose, onSaved }) {
                       <span className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-xs text-muted">litres</span>
                     </label>
                   ) : (
-                    <div className="min-w-0">
-                      <select
-                        className="field"
-                        aria-label={`Add a product to ${stepName(s)}`}
-                        value=""
-                        onChange={(e) => addProduct(s, e.target.value)}
-                      >
-                        <option value="">Add a product…</option>
-                        {groups.map(([group, list]) => (
-                          <optgroup key={group} label={group}>
-                            {list.map((p) => (
-                              <option key={p.id} value={p.id} disabled={s.products.some((x) => x.id === p.id)}>
-                                {p.name}
-                              </option>
-                            ))}
-                          </optgroup>
-                        ))}
-                      </select>
-                      {s.products.length ? (
-                        <ul className="mt-2 flex flex-col items-start gap-1.5">
-                          {s.products.map((p) => (
-                            <li key={p.id} className="flex max-w-full items-center gap-1 rounded-xl bg-pine-50 py-1 pr-1 pl-3 text-xs font-medium text-pine-900">
-                              <span className="min-w-0 break-words">{p.name}</span>
-                              <button
-                                type="button"
-                                className="grid size-7 shrink-0 place-items-center rounded-lg hover:bg-pine-100"
-                                aria-label={`Remove ${p.name} from ${stepName(s)}`}
-                                onClick={() => change(s.key, { products: s.products.filter((x) => x.id !== p.id) })}
-                              >
-                                <X className="size-3.5" aria-hidden="true" />
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                    </div>
+                    <ProductPicker
+                      label={stepName(s)}
+                      products={products}
+                      value={s.products}
+                      usedIds={[...(usedIds ?? []), ...steps.flatMap((x) => (x.on ? x.products.map((y) => y.id) : []))]}
+                      open={openStep === s.key}
+                      onToggle={() => setOpenStep(openStep === s.key ? null : s.key)}
+                      onChange={(list) => change(s.key, { products: list })}
+                    />
                   )}
                   <textarea
                     className="field min-h-11"
@@ -165,7 +125,7 @@ export default function RoutineEditor({ plan, startFrom, onClose, onSaved }) {
           ) : null}
           <button type="submit" className="btn-primary w-full sm:ml-auto sm:flex sm:w-auto" disabled={saving}>
             {saving ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : null}
-            {saving ? 'Saving…' : 'Save routine'}
+            {saving ? 'Saving…' : submitLabel}
           </button>
         </div>
       </form>

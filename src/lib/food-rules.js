@@ -1,4 +1,4 @@
-// The standard daily routine attached to every wellness plan.
+// The standard food plan ("routine" in the database) attached to every wellness plan.
 // Keys are saved with each plan and each day's marks, so never renumber them.
 export const WATER = 13
 export const STEPS = [
@@ -26,6 +26,22 @@ export const routineSteps = (routine) =>
     const own = routine?.[s.key]
     return { ...s, on: own?.on ?? true, note: own?.note ?? '', products: own?.products ?? [], litres: own?.litres ?? null }
   })
+
+/** Products used in the food plan: id → names of the steps that use it. Switched-off steps don't count. */
+export function routineProducts(routine) {
+  const used = new Map()
+  for (const s of routineSteps(routine)) {
+    if (s.on) for (const p of s.products) used.set(p.id, [...(used.get(p.id) ?? []), stepName(s)])
+  }
+  return used
+}
+
+/** Quantities without the products that were taken out of the food plan. Others added by hand stay. */
+export function dropRemoved(chosen, before, after) {
+  const now = routineProducts(after)
+  const removed = new Set([...routineProducts(before).keys()].filter((id) => !now.has(id)))
+  return Object.fromEntries(Object.entries(chosen).filter(([id]) => !removed.has(id)))
+}
 
 /** Counts for one day. With a routine, also how many of its steps are still unmarked. */
 export function foodCounts(marks, steps = []) {
