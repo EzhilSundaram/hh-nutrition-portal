@@ -58,7 +58,7 @@ export default function Prescriptions({ person, isSelf }) {
         <h2 className="font-display text-2xl font-medium text-pine-950">Wellness plans</h2>
         {data?.canPrescribe ? (
           <button type="button" className="btn-primary" onClick={() => setDialog({ type: 'new' })}>
-            <Plus className="size-4" aria-hidden="true" /> New wellness plan
+            <Plus className="size-4" aria-hidden="true" /> New Wellness/Food plan
           </button>
         ) : null}
       </div>

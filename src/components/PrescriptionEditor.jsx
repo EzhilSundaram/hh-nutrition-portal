@@ -126,7 +126,7 @@ export default function PrescriptionEditor({ person, prescription, copyOf, draft
 
   return (
     <Modal
-      title={prescription ? 'Edit quantities' : 'New wellness plan'}
+      title={prescription ? 'Edit quantities' : 'New Wellness/Food plan'}
       description={onBack ? `${person.full_name} · Step 2 of 2: Quantities` : person.full_name}
       onClose={close}
       busy={saving}

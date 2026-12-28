@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { NavLink } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import Brand from './Brand'
+import NavMenu from './NavMenu'
 import RoleBadge from './RoleBadge'
 import { Alert } from './FormControls'
 import { useAuth } from '../context/useAuth'
@@ -9,13 +9,19 @@ import { displayName } from '../lib/roles'
 
 const NAV = [
   { to: '/dashboard', label: 'Dashboard' },
-  { to: '/attendance', label: 'Attendance', roles: ['coach', 'super_admin'] },
-  { to: '/food', label: 'Food', roles: ['coach', 'super_admin'] },
+  {
+    label: 'Daily Tracking',
+    roles: ['coach', 'super_admin'],
+    items: [
+      { to: '/attendance', label: 'Attendance' },
+      { to: '/food', label: 'Food' },
+    ],
+  },
   { to: '/new-users', label: 'New Users', roles: ['coach', 'super_admin'] },
   { to: '/readings', label: 'Readings', roles: ['associate', 'coach', 'super_admin'] },
   { to: '/my-progress', label: 'My progress' },
   { to: '/members', label: 'Members', roles: ['super_admin'] },
-  { to: '/products', label: 'Products', roles: ['super_admin'] },
+  { label: 'Settings', roles: ['super_admin'], items: [{ to: '/products', label: 'Products' }] },
 ]
 
 /** Page frame for signed-in screens: header with brand, navigation, user and sign-out. */
@@ -47,21 +53,7 @@ export default function AppShell({ children, wide = false }) {
           <div className={longMenu ? 'contents' : 'contents sm:flex sm:items-center sm:gap-6'}>
             <Brand compact />
             {links.length > 1 ? (
-              <nav aria-label="Main" className={`order-last flex w-full flex-wrap gap-1 ${longMenu ? '' : 'sm:order-none sm:w-auto'}`}>
-                {links.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    className={({ isActive }) =>
-                      `rounded-xl px-2.5 py-2 text-sm font-semibold sm:px-3 whitespace-nowrap transition ${
-                        isActive ? 'bg-pine-100 text-pine-900' : 'text-muted hover:bg-white hover:text-pine-900'
-                      }`
-                    }
-                  >
-                    {item.label}
-                  </NavLink>
-                ))}
-              </nav>
+              <NavMenu links={links} className={`order-last flex w-full flex-wrap gap-1 ${longMenu ? '' : 'sm:order-none sm:w-auto'}`} />
             ) : null}
           </div>
           <div className="flex items-center gap-2 sm:gap-3">

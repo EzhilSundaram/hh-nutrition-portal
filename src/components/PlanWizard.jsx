@@ -14,7 +14,7 @@ export default function PlanWizard({ person, copyOf, lastLevel, onClose, onSaved
   if (step === 1) {
     return (
       <RoutineEditor
-        title="New wellness plan"
+        title="New Wellness/Food plan"
         description={`${person.full_name} · Step 1 of 2: Food plan`}
         routine={routine}
         startDirty={started}
