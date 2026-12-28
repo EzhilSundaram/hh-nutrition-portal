@@ -76,3 +76,11 @@ test('a referrer must be a leader', () => {
     /Super Admin, Coach or Associate/,
   )
 })
+
+test('HH ID is tidied, unique, and left alone when not sent', () => {
+  const people = profiles.map((p) => (p.id === 'assoc' ? { ...p, hh_id: 'IN1' } : p))
+  assert.equal(validateMemberUpdate({ ...valid, hh_id: ' in 2 ' }, nu, people).hh_id, 'IN2')
+  assert.equal(validateMemberUpdate({ ...valid, hh_id: '' }, nu, people).hh_id, null)
+  assert.equal('hh_id' in validateMemberUpdate(valid, nu, people), false)
+  assert.throws(() => validateMemberUpdate({ ...valid, hh_id: 'in1' }, nu, people), /already belongs to Assoc/)
+})

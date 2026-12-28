@@ -1,7 +1,7 @@
 # Database setup (Supabase)
 
 The `migrations` folder holds the database design as SQL files, run in number order.
-All files are safe to run again, but if you re-run `0002` or `0005`, re-run every later file after it. They add only what is missing.
+All files are safe to run again, but if you re-run `0002`, `0005` or `0007`, re-run every later file after it. They add only what is missing.
 
 | File | What it does |
 |---|---|
@@ -12,6 +12,7 @@ All files are safe to run again, but if you re-run `0002` or `0005`, re-run ever
 | `0005_new_users_and_body_history.sql` | Coaches add, edit and delete their New Users; body parameters are kept as dated history |
 | `0006_new_users_without_email.sql` | New Users can be saved without an email |
 | `0007_counselling_and_notes.sql` | Counsellor and recommendation, weekly readings for every role, notes on each reading day |
+| `0008_hh_id_and_self_entry.sql` | HH ID; members add their own readings; NU and PU can become Coach directly |
 
 ## How to apply them
 
@@ -41,7 +42,7 @@ All files are safe to run again, but if you re-run `0002` or `0005`, re-run ever
 | Associate | NUs and PUs they referred directly, plus anyone they counsel | Their own | None |
 | PU / NU | Only themselves | None | None |
 
-Allowed promotions: NU → PU, NU → Associate, PU → Associate, Associate → Coach.
+Allowed conversions: NU → PU, Associate or Coach; PU → Associate or Coach; Associate → Coach.
 Every role change is recorded in `role_history` automatically.
 
 ## Testing the rules

@@ -128,7 +128,7 @@ export default function Members() {
       if (!matchesFilter(m, filter)) return false
       if (roleFilter !== 'all' && m.role !== roleFilter) return false
       if (!q) return true
-      return [m.full_name, realEmail(m.email), m.mobile, m.referrer?.full_name].some((v) => v?.toLowerCase().includes(q))
+      return [m.full_name, realEmail(m.email), m.mobile, m.hh_id, m.referrer?.full_name].some((v) => v?.toLowerCase().includes(q))
     })
   }, [members, query, filter, roleFilter])
 
@@ -437,6 +437,7 @@ function EditMemberDialog({ member, leaders, onClose, onSaved }) {
     business_interest: member.business_interest ?? '',
     profession: member.profession ?? '',
     health_condition: member.health_condition ?? '',
+    hh_id: member.hh_id ?? '',
   })
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -536,6 +537,9 @@ function EditMemberDialog({ member, leaders, onClose, onSaved }) {
           </Field>
           <Field id="edit-profession" label="Profession">
             <input id="edit-profession" className="field" value={values.profession} onChange={update('profession')} />
+          </Field>
+          <Field id="edit-hh-id" label="HH ID" hint="Fill this in once they have signed up.">
+            <input id="edit-hh-id" className="field" maxLength={40} autoComplete="off" value={values.hh_id} onChange={update('hh_id')} />
           </Field>
         </div>
         <Field id="edit-health" label="Health / wellness focus">

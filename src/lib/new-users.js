@@ -61,11 +61,12 @@ export function validateDetails(values) {
 function explain(error) {
   const text = `${error.message ?? ''} ${error.details ?? ''}`
   if (['42P01', '42703', 'PGRST200', 'PGRST202', 'PGRST204', 'PGRST205'].includes(error.code)) {
-    return 'This page needs a database update: run 0007_counselling_and_notes.sql in Supabase, then refresh.'
+    return 'This page needs a database update: run 0008_hh_id_and_self_entry.sql in Supabase, then refresh.'
   }
   if (text.includes('body_measurements_one_per_day')) {
     return 'There is already a reading for this date. Edit that one, or choose another date.'
   }
+  if (text.includes('profiles_hh_id_unique')) return 'This HH ID already belongs to another member.'
   if (text.includes('profiles_mobile')) return 'This mobile number already belongs to another member.'
   return error.message || 'Something went wrong. Please try again.'
 }
@@ -77,7 +78,7 @@ async function run(query) {
 }
 
 const FIELDS =
-  'id, full_name, email, mobile, role, referred_by_id, acquisition_method, profession, date_of_birth, walked_in_on, booked_program, counselled_by_id, counsellor_recommendation, created_at'
+  'id, full_name, email, mobile, role, referred_by_id, acquisition_method, profession, date_of_birth, walked_in_on, booked_program, counselled_by_id, counsellor_recommendation, hh_id, health_condition, created_at'
 const HISTORY = 'body_measurements!body_measurements_profile_id_fkey'
 
 /** Adds each person's referrer (name and role), where the signed-in person may see them. */
@@ -184,3 +185,21 @@ export const deleteNote = (id) => one(supabase.from('body_notes').delete().eq('i
 export const enableLogin = (id, email) => callApi('/api/new-user-login', { method: 'POST', body: { id, email } })
 /** For people without an email: sets the password they use with their mobile number. */
 export const setLoginPassword = (id, password) => callApi('/api/new-user-login', { method: 'POST', body: { id, password } })
+
+export const saveHhId = (id, hhId) => run(supabase.rpc('save_hh_id', { target: id, p_hh_id: hhId }))
+
+/** What members may change about themselves. */
+export const updateOwnDetails = (id, v) =>
+  one(
+    supabase
+      .from('profiles')
+      .update({
+        full_name: v.full_name.trim(),
+        profession: v.profession.trim() || null,
+        date_of_birth: v.date_of_birth || null,
+        health_condition: v.health_condition.trim() || null,
+      })
+      .eq('id', id)
+      .select('id'),
+    NOT_ALLOWED,
+  )

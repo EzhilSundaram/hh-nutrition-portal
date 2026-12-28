@@ -17,11 +17,13 @@ import {
   parseReading,
   PROGRAMS,
   saveCounselling,
+  saveHhId,
   saveNote,
   saveReading,
   setLoginPassword,
   today,
   updateNewUser,
+  updateOwnDetails,
   validateDetails,
 } from '../lib/new-users'
 import { realEmail } from '../lib/login-id'
@@ -520,6 +522,75 @@ const LOGIN_WAYS = [
   { value: 'password', label: 'Set a password for them', hint: 'No email needed. They sign in with their mobile number.' },
   { value: 'email', label: 'Email them a link', hint: 'They choose their own password.' },
 ]
+
+/** The unique ID a person gets when they sign up as a customer. */
+export function HhIdDialog({ person, onClose, onSaved }) {
+  const [hhId, setHhId] = useState(person.hh_id ?? '')
+  return (
+    <FormDialog
+      title="HH ID"
+      description={person.full_name}
+      label="Save"
+      busyLabel="Saving…"
+      onClose={onClose}
+      onSaved={onSaved}
+      action={async () => {
+        await saveHhId(person.id, hhId)
+        return hhId.trim() ? 'HH ID saved.' : 'HH ID removed.'
+      }}
+    >
+      <TextInput
+        id="hh-id"
+        label="HH ID"
+        hint="Fill this in once they have signed up. Each ID belongs to one person."
+        maxLength={40}
+        autoComplete="off"
+        autoCapitalize="characters"
+        value={hhId}
+        onChange={(e) => setHhId(e.target.value)}
+      />
+    </FormDialog>
+  )
+}
+
+/** Members keep their own details up to date. */
+export function OwnDetailsDialog({ person, onClose, onSaved }) {
+  const [values, setValues] = useState({
+    full_name: person.full_name ?? '',
+    profession: person.profession ?? '',
+    date_of_birth: person.date_of_birth ?? '',
+    health_condition: person.health_condition ?? '',
+  })
+  const update = (field) => (e) => setValues((current) => ({ ...current, [field]: e.target.value }))
+  return (
+    <FormDialog
+      title="My details"
+      label="Save"
+      busyLabel="Saving…"
+      onClose={onClose}
+      onSaved={onSaved}
+      action={async () => {
+        if (!values.full_name.trim()) throw new Error('Name is required.')
+        if (values.date_of_birth && (values.date_of_birth > today() || values.date_of_birth < '1900-01-01')) {
+          throw new Error('Check the date of birth.')
+        }
+        await updateOwnDetails(person.id, values)
+        return 'Your details were saved.'
+      }}
+    >
+      <TextInput id="own-name" label={LABELS.full_name} autoComplete="name" value={values.full_name} onChange={update('full_name')} />
+      <TextInput id="own-profession" label={LABELS.profession} value={values.profession} onChange={update('profession')} />
+      <TextInput id="own-dob" label={LABELS.date_of_birth} type="date" min="1900-01-01" max={today()} value={values.date_of_birth} onChange={update('date_of_birth')} />
+      <TextArea
+        id="own-health"
+        label="Health / wellness focus · உடல்நலம்"
+        hint="Your coach can see this."
+        value={values.health_condition}
+        onChange={update('health_condition')}
+      />
+    </FormDialog>
+  )
+}
 
 /** Choose between a password set here and an email link. */
 export function LoginWayPicker({ value, onChange }) {

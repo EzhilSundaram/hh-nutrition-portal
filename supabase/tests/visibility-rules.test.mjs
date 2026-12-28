@@ -28,11 +28,11 @@ await db.exec(`
   create policy "old open rule" on public.profiles for select using (true);
 `)
 
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 // run twice to prove re-runnable
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 
@@ -148,8 +148,8 @@ await fails('Associate cannot request promotions', 's1',
   `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'pu', 'associate')`, [ids.p1])
 await fails('Coach cannot request for level-2 person', 'coach',
   `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'associate', 'coach')`, [ids.x])
-await fails('Invalid path NU -> Coach blocked', 'coach',
-  `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'nu', 'coach')`, [ids.n0])
+await fails('Invalid path NU -> Super Admin blocked', 'coach',
+  `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'nu', 'super_admin')`, [ids.n0])
 await fails('Wrong current role blocked', 'coach',
   `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'pu', 'associate')`, [ids.n0])
 const [req] = await as('coach', `insert into public.role_change_requests(profile_id, from_role, to_role, reason) values ($1, 'nu', 'pu', 'Finished trial') returning id`, [ids.n0])
@@ -236,8 +236,6 @@ check('Coach records for an Associate they referred', (await reading('coach', id
 check('Associate records for their PU', (await reading('s1', ids.p1)).length, 1)
 check('Coach records own reading', (await reading('coach', ids.coach)).length, 1)
 check('Super Admin records for a Coach', (await reading('admin', ids.coach2)).length, 1)
-await fails('PU cannot record own reading', 'p1', addReading, [ids.p1, '2026-12-16', 60])
-await fails('New User cannot record own reading', 'bina', addReading, [bina, '2026-12-16', 60])
 await fails('Counsellor cannot record readings', 'coach2', addReading, [bina, '2026-12-16', 60])
 await fails('Associate cannot record for their Coach', 's1', addReading, [ids.coach, '2026-12-16', 60])
 check('PU sees only own readings', (await as('p1', 'select profile_id from public.body_measurements')).map((r) => nameOf[r.profile_id]), ['p1'])
@@ -256,6 +254,35 @@ check("Cannot edit someone else's note", (await as('coach', `update public.body_
 check("Cannot delete someone else's note", (await as('bina', 'delete from public.body_notes returning 1')).length, 0)
 check('Author edits own note', (await as('coach', `update public.body_notes set note = 'Great' where note = 'Good' returning note`)), [{ note: 'Great' }])
 await fails('Logged-out sees no notes', null, 'select * from public.body_notes')
+// --- HH ID and self-entry (0008) ---
+const ownDay = async (who, id, day) => (await as(who, addReading, [id, day, 64]))[0].id
+const binaOwn = await ownDay('bina', bina, '2026-12-20')
+const p1Own = await ownDay('p1', ids.p1, '2026-12-20')
+check('NU and PU record their own readings', Boolean(binaOwn && p1Own), true)
+const editDay = (who, id) => as(who, 'update public.body_measurements set weight_kg = 63 where id = $1 returning 1', [id])
+const dropDay = (who, id) => as(who, 'delete from public.body_measurements where id = $1 returning 1', [id])
+check('NU corrects a reading they added', (await editDay('bina', binaOwn)).length, 1)
+check("NU cannot correct their coach's reading", (await editDay('bina', binaDay)).length, 0)
+check("PU cannot delete their associate's reading", (await dropDay('p1', p1Day)).length, 0)
+check('Coach corrects a reading the NU added', (await editDay('coach', binaOwn)).length, 1)
+check('PU deletes a reading they added', (await dropDay('p1', p1Own)).length, 1)
+await fails('NU cannot record for someone else', 'bina', addReading, [ids.p1, '2026-12-21', 60])
+await fails('NU cannot record in someone else\'s name', 'bina', 'insert into public.body_measurements(profile_id, measured_on, weight_kg, recorded_by_id) values ($1, $2, 60, $3)', [bina, '2026-12-21', ids.coach])
+await fails('NU still cannot write own recommendation', 'bina', `update public.profiles set counsellor_recommendation = 'x' where id = $1`, [bina])
+const hh = (who, id, value) => as(who, 'select public.save_hh_id($1, $2)', [id, value])
+await hh('coach', bina, ' in 12 ab ')
+check('Coach fills HH ID, tidied; the NU sees it', await as('bina', 'select hh_id from public.profiles'), [{ hh_id: 'IN12AB' }])
+await hh('s1', ids.p1, 'IN99')
+check('Associate fills HH ID for their PU', await as('p1', 'select hh_id from public.profiles'), [{ hh_id: 'IN99' }])
+await fails('Two people cannot share an HH ID', 'admin', 'select public.save_hh_id($1, $2)', [ids.p1, 'in12ab'])
+await fails('NU cannot change own HH ID', 'bina', 'select public.save_hh_id($1, $2)', [bina, 'X1'])
+await fails('...nor by editing their profile', 'bina', `update public.profiles set hh_id = 'X1' where id = $1`, [bina])
+await fails('Counsellor cannot change the HH ID', 'coach2', 'select public.save_hh_id($1, $2)', [bina, 'X1'])
+await fails('Outsider cannot change the HH ID', 's1', 'select public.save_hh_id($1, $2)', [bina, 'X1'])
+check('NU edits own profession and birth date', (await as('bina', `update public.profiles set profession = 'Teacher', date_of_birth = '1990-01-01' where id = $1 returning 1`, [bina])).length, 1)
+check('NU to Coach can be requested', (await as('coach', `insert into public.role_change_requests(profile_id, from_role, to_role) values ($1, 'nu', 'coach') returning 1`, [bina])).length, 1)
+
+await db.query(`select set_config('request.jwt.claim.sub', '', false)`) // as the server
 await db.query('delete from public.prospects where logged_by_id = $1', [ids.coach2])
 await db.query('delete from public.profiles where id = $1', [ids.coach2])
 check('Notes stay when their author is deleted', await as('bina', `select author_name, author_id from public.body_notes where note like 'Drink%'`), [{ author_name: 'coach2', author_id: null }])

@@ -64,6 +64,7 @@ export function buildMemberList(authUsers, profiles) {
       profession: p.profession,
       health_condition: p.health_condition,
       business_interest: p.business_interest,
+      hh_id: p.hh_id,
       referral_count: referralCounts.get(p.id) ?? 0,
       status: memberStatus(auth, p),
       invited_at: auth?.invited_at ?? null,
@@ -86,6 +87,7 @@ export function buildMemberList(authUsers, profiles) {
       profession: null,
       health_condition: null,
       business_interest: null,
+      hh_id: null,
       referral_count: 0,
       status: 'no_profile',
       invited_at: u.invited_at ?? null,
@@ -159,7 +161,17 @@ export function validateMemberUpdate(input, target, profiles) {
     throw new HttpError(400, 'Business interest must be Yes, No or Maybe.')
   }
 
+  // Left alone if the page didn't send it (e.g. an older page still open).
+  const changes = {}
+  if (input.hh_id !== undefined) {
+    changes.hh_id = String(input.hh_id ?? '').replace(/\s/g, '').toUpperCase() || null
+    if (changes.hh_id?.length > 40) throw new HttpError(400, 'The HH ID is too long.')
+    const owner = changes.hh_id && profiles.find((p) => p.id !== target.id && p.hh_id === changes.hh_id)
+    if (owner) throw new HttpError(400, `HH ID ${changes.hh_id} already belongs to ${owner.full_name}.`)
+  }
+
   return {
+    ...changes,
     full_name,
     mobile,
     role,

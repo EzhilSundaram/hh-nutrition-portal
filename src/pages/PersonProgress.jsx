@@ -8,9 +8,11 @@ import {
   DeleteNewUserDialog,
   DeleteNoteDialog,
   DeleteReadingDialog,
+  HhIdDialog,
   LoginDialog,
   NewUserDialog,
   NoteDialog,
+  OwnDetailsDialog,
   ReadingDialog,
 } from '../components/NewUserDialogs'
 import RoleBadge from '../components/RoleBadge'
@@ -27,6 +29,7 @@ function change(now, before) {
   return `${diff > 0 ? '+' : '−'}${Math.abs(diff)}`
 }
 
+const isLeaderRole = (role) => ['super_admin', 'coach', 'associate'].includes(role)
 const withRole = (name, role) => (name ? `${name} (${ROLE_LABELS[role] ?? 'Member'})` : '—')
 
 /** One person's body readings, notes and recommendation. Without an id in the address, your own. */
@@ -68,9 +71,12 @@ export default function PersonProgress({ backTo, backLabel }) {
 
   const readings = person?.readings ?? []
   const isAdmin = profile?.role === 'super_admin'
-  const isLeader = ['super_admin', 'coach', 'associate'].includes(profile?.role)
+  const isLeader = isLeaderRole(profile?.role)
   // The database enforces all of these too; here they decide which buttons to show.
   const canEdit = person?.can_record
+  // Members change only the readings they added; the rest were taken by their coach.
+  const canChange = (r) => canEdit && (!isSelf || isLeader || r.recorded_by_id === user.id)
+  const canSetHhId = isAdmin || (canEdit && !isSelf)
   const canManage = person?.role === 'nu' && (isAdmin || (profile?.role === 'coach' && person.referred_by_id === user.id))
   const canChooseCounsellor = isAdmin || (person?.can_record && !isSelf)
   const canCounsel = canChooseCounsellor || (isLeader && !isSelf && person?.counselled_by_id === user.id)
@@ -103,6 +109,7 @@ export default function PersonProgress({ backTo, backLabel }) {
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h1 className="font-display text-3xl font-medium text-pine-950">{isSelf ? 'My progress' : person.full_name}</h1>
+                {isSelf ? <p className="text-sm font-medium text-pine-950">{person.full_name}</p> : null}
                 <div className="mt-1.5">
                   <RoleBadge role={person.role} />
                 </div>
@@ -110,6 +117,11 @@ export default function PersonProgress({ backTo, backLabel }) {
                   {[person.mobile, age !== null && `Age ${age}`, person.profession].filter(Boolean).join(' · ')}
                 </p>
               </div>
+              {isSelf ? (
+                <button type="button" className="btn-secondary self-start" onClick={() => setDialog({ type: 'own-details' })}>
+                  <Pencil className="size-4" aria-hidden="true" /> Edit my details
+                </button>
+              ) : null}
               {canManage ? (
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'login' })}>
@@ -126,11 +138,28 @@ export default function PersonProgress({ backTo, backLabel }) {
             </div>
             <dl className="mt-5 grid grid-cols-2 gap-4 text-sm lg:grid-cols-5">
               {[
+                [
+                  'HH ID',
+                  <>
+                    {person.hh_id ?? 'Not added yet'}
+                    {canSetHhId ? (
+                      <button
+                        type="button"
+                        className="ml-2 text-xs font-semibold text-pine-700 hover:underline"
+                        onClick={() => setDialog({ type: 'hh-id' })}
+                        aria-label={person.hh_id ? 'Edit HH ID' : 'Add HH ID'}
+                      >
+                        {person.hh_id ? 'Edit' : 'Add'}
+                      </button>
+                    ) : null}
+                  </>,
+                ],
                 ...(person.booked_program ? [['Booked for', person.booked_program]] : []),
                 ...(person.walked_in_on ? [['Date walked in', formatDay(person.walked_in_on)]] : []),
                 ['Date of birth', formatDay(person.date_of_birth)],
                 ['Acquisition method', person.acquisition_method ?? '—'],
                 ['Referred by', withRole(person.referrer_name, person.referrer_role)],
+                ...(person.health_condition ? [['Health focus', person.health_condition]] : []),
                 ...(canManage ? [['Portal login', !person.email ? 'Not enabled' : (realEmail(person.email) ?? 'By mobile number')]] : []),
               ].map(([label, value]) => (
                 <div key={label}>
@@ -189,7 +218,7 @@ export default function PersonProgress({ backTo, backLabel }) {
 
                 <h3 className="mt-7 text-sm font-semibold text-pine-950">History</h3>
                 <p className="text-xs text-muted">Newest first. The small number is the change from the reading before.</p>
-                <div className="mt-3 overflow-x-auto">
+                <div className="relative mt-3 overflow-x-auto">
                   <table className="w-full text-left text-sm whitespace-nowrap">
                     <thead className="text-xs text-muted">
                       <tr className="border-b border-pine-950/10">
@@ -208,6 +237,9 @@ export default function PersonProgress({ backTo, backLabel }) {
                         <tr key={r.id} className="border-b border-pine-950/5 align-top last:border-0">
                           <th scope="row" className="sticky left-0 bg-white py-3 pr-4 font-medium text-pine-950">
                             {formatDay(r.measured_on)}
+                            {r.recorded_by_id === person.id && !isLeaderRole(person.role) ? (
+                              <span className="block text-xs font-normal text-muted">{isSelf ? 'Added by you' : 'Self-added'}</span>
+                            ) : null}
                           </th>
                           {MEASURES.map((m) => {
                             const before = readings.slice(i + 1).find((x) => x[m.key] != null)?.[m.key]
@@ -221,7 +253,7 @@ export default function PersonProgress({ backTo, backLabel }) {
                           })}
                           {canEdit ? (
                             <td className="py-2 pl-3">
-                              <div className="flex justify-end gap-1">
+                              <div className={canChange(r) ? 'flex justify-end gap-1' : 'hidden'}>
                                 <button
                                   type="button"
                                   className="grid size-9 place-items-center rounded-lg text-muted hover:bg-pine-50 hover:text-pine-900"
@@ -282,6 +314,8 @@ export default function PersonProgress({ backTo, backLabel }) {
       {dialog?.type === 'delete-reading' ? (
         <DeleteReadingDialog reading={dialog.reading} onClose={close} onDeleted={done} />
       ) : null}
+      {dialog?.type === 'hh-id' ? <HhIdDialog person={person} onClose={close} onSaved={done} /> : null}
+      {dialog?.type === 'own-details' ? <OwnDetailsDialog person={person} onClose={close} onSaved={done} /> : null}
       {dialog?.type === 'login' ? <LoginDialog person={person} onClose={close} onSaved={done} /> : null}
       {dialog?.type === 'counselling' ? (
         <CounsellingDialog person={person} canChoose={canChooseCounsellor} onClose={close} onSaved={done} />

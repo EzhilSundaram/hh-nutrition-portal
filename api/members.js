@@ -9,7 +9,7 @@ import { buildMemberList, HttpError, validateMemberUpdate } from './_lib/members
 //   POST   /api/members?id=…&action=resend  re-send the invite (or a reset link once they've joined)
 
 const PROFILE_FIELDS =
-  'id, full_name, email, mobile, role, referred_by_id, acquisition_method, profession, health_condition, business_interest, created_at'
+  'id, full_name, email, mobile, role, referred_by_id, acquisition_method, profession, health_condition, business_interest, hh_id, created_at'
 
 async function listAuthUsers(admin) {
   const users = []

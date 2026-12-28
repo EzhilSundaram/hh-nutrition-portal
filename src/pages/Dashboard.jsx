@@ -83,7 +83,7 @@ export default function Dashboard() {
         ) : null}
         {profile ? (
           <LinkCard to="/my-progress" title="My progress" icon={HeartPulse}>
-            Your own body parameters, notes, and your counsellor’s recommendation.
+            Add your body parameters and details, and see your notes and recommendation.
           </LinkCard>
         ) : null}
         {profile?.role === 'super_admin' ? (
