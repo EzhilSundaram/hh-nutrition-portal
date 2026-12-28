@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 
-export { parseWeight, shiftDay, trialProgress, weightChange } from './attendance-rules'
+export { parseWeight, trialProgress, weightChange } from './attendance-rules'
 
 async function run(query) {
   const { data, error } = await query

@@ -3,6 +3,7 @@ import FullScreenLoader from './components/FullScreenLoader'
 import { useAuth } from './context/useAuth'
 import Attendance from './pages/Attendance'
 import Dashboard from './pages/Dashboard'
+import FoodTracking from './pages/FoodTracking'
 import ForgotPassword from './pages/ForgotPassword'
 import Login from './pages/Login'
 import Members from './pages/Members'
@@ -55,6 +56,14 @@ export default function App() {
         element={
           <RequireAuth roles={['coach', 'super_admin']}>
             <Attendance />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/food"
+        element={
+          <RequireAuth roles={['coach', 'super_admin']}>
+            <FoodTracking />
           </RequireAuth>
         }
       />

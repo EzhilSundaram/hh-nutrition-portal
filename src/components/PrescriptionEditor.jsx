@@ -97,8 +97,8 @@ export default function PrescriptionEditor({ person, prescription, copyOf, lastL
     setError('')
     try {
       const items = lines.map((l) => ({ product_id: l.id, ...chosen[l.id] }))
-      await savePrescription(person.id, prescription?.id, values, items)
-      onSaved(`“${values.name.trim()}” saved.`)
+      const id = await savePrescription(person.id, prescription?.id, values, items)
+      onSaved(`“${values.name.trim()}” saved.`, id)
     } catch (err) {
       setError(err.message)
       setSaving(false)

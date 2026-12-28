@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, CalendarCheck, ClipboardList, Handshake, HeartPulse, Sprout, Users } from 'lucide-react'
+import { ArrowRight, CalendarCheck, ClipboardList, Handshake, HeartPulse, Sprout, Users, Utensils } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import RoleBadge from '../components/RoleBadge'
 import { Alert } from '../components/FormControls'
@@ -75,6 +75,9 @@ export default function Dashboard() {
           <>
             <LinkCard to="/attendance" title="Attendance" icon={CalendarCheck}>
               Mark who came to the club today, and record their weight.
+            </LinkCard>
+            <LinkCard to="/food" title="Food tracking" icon={Utensils}>
+              Check each person's daily routine, and mark every step done or missed.
             </LinkCard>
             <LinkCard to="/new-users" title="New Users" icon={Sprout}>
               Add people on a trial, book their programme, and track their body parameters over time.

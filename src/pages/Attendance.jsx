@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, House, LoaderCircle, Search, Store } from 'lucide-react'
+import { Check, House, LoaderCircle, Search, Store } from 'lucide-react'
 import AppShell from '../components/AppShell'
+import DayPicker from '../components/DayPicker'
 import RoleBadge from '../components/RoleBadge'
 import { Alert } from '../components/FormControls'
-import { getSheet, markAttendance, parseWeight, shiftDay, trialProgress, weightChange } from '../lib/attendance'
-import { formatDay, today } from '../lib/new-users'
+import { getSheet, markAttendance, parseWeight, trialProgress, weightChange } from '../lib/attendance'
+import { formatDay } from '../lib/new-users'
+import { useDay } from '../lib/useDay'
 
 /** The daily list: tap who came, and enter their weight. */
 export default function Attendance() {
-  const [day, setDay] = useState(today)
+  const [day, setDay] = useDay()
   const [sheet, setSheet] = useState({ day: null, rows: [] })
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -17,19 +19,6 @@ export default function Attendance() {
 
   useEffect(() => {
     document.title = 'Attendance · H&H NutriPulse'
-  }, [])
-
-  // A page left open overnight must not keep marking yesterday.
-  useEffect(() => {
-    let current = today()
-    function onReturn() {
-      if (document.visibilityState !== 'visible' || today() === current) return
-      const before = current
-      current = today()
-      setDay((d) => (d === before ? current : d))
-    }
-    document.addEventListener('visibilitychange', onReturn)
-    return () => document.removeEventListener('visibilitychange', onReturn)
   }, [])
 
   useEffect(() => {
@@ -46,11 +35,6 @@ export default function Attendance() {
     }
   }, [day])
 
-  function changeDay(next) {
-    if (!next || next > today()) return
-    setError('')
-    setDay(next)
-  }
   const saved = (id, place, weight) =>
     setSheet((s) => ({ ...s, rows: s.rows.map((r) => (r.id === id ? { ...r, place, weight_kg: weight, visits: r.visits + (place === 'club') - (r.place === 'club') } : r)) }))
 
@@ -64,29 +48,15 @@ export default function Attendance() {
 
   return (
     <AppShell>
-      <section className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-4xl leading-tight font-medium text-pine-950">Attendance</h1>
-          <p className="mt-1 text-sm text-muted">Tap Club for who came. Tap Home when someone sends you their weight.</p>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button type="button" className="btn-secondary" onClick={() => changeDay(shiftDay(day, -1))} aria-label="Day before">
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </button>
-          <input type="date" className="field w-40" aria-label="Date" max={today()} value={day} onChange={(e) => changeDay(e.target.value)} />
-          <button type="button" className="btn-secondary" onClick={() => changeDay(shiftDay(day, 1))} disabled={day >= today()} aria-label="Day after">
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-      </section>
-      {day !== today() ? (
-        <p className="rounded-2xl bg-gold-100 px-4 py-3 text-sm font-medium text-gold-700">
-          You are marking {formatDay(day)}, not today.{' '}
-          <button type="button" className="font-semibold underline" onClick={() => changeDay(today())}>
-            Go to today
-          </button>
-        </p>
-      ) : null}
+      <DayPicker
+        title="Attendance"
+        hint="Tap Club for who came. Tap Home when someone sends you their weight."
+        day={day}
+        onChange={(next) => {
+          setError('')
+          setDay(next)
+        }}
+      />
       {error ? <Alert>{error}</Alert> : null}
 
       <section className="rounded-3xl bg-white shadow-sm ring-1 ring-pine-950/10">

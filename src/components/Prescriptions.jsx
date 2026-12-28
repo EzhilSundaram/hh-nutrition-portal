@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Copy, ListChecks, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Alert } from './FormControls'
 import { ConfirmDelete } from './NewUserDialogs'
 import PrescriptionEditor from './PrescriptionEditor'
+import RoutineEditor from './RoutineEditor'
+import RoutineList from './RoutineList'
 import { formatDay } from '../lib/new-users'
 import { deletePrescription, formatRupees, getPrescriptions, levelLabel, savedTotals } from '../lib/prescriptions'
 import { ROLE_LABELS } from '../lib/roles'
@@ -20,6 +22,7 @@ export default function Prescriptions({ person, isSelf }) {
         .then((result) => {
           setData(result)
           setError('')
+          return result
         })
         .catch((err) => setError(err.message)),
     [person.id],
@@ -33,6 +36,16 @@ export default function Prescriptions({ person, isSelf }) {
     close()
     setNotice(message)
     void load()
+  }
+
+  // A new plan goes straight on to its daily routine; a copy starts from the old one.
+  async function planSaved(message, id) {
+    const { prescription, copyOf } = dialog
+    close()
+    setNotice(message)
+    const result = await load()
+    const plan = prescription ? null : result?.list.find((p) => p.id === id)
+    if (plan && 'routine' in plan) setDialog({ type: 'routine', prescription: plan, startFrom: copyOf?.routine })
   }
 
   return (
@@ -107,6 +120,14 @@ export default function Prescriptions({ person, isSelf }) {
                 </div>
               </dl>
               {p.notes ? <p className="mt-3 text-sm leading-6 break-words whitespace-pre-line text-ink">{p.notes}</p> : null}
+              {'routine' in p ? (
+                <details className="mt-4 rounded-xl bg-sand-50 px-4 py-3 ring-1 ring-pine-950/5">
+                  <summary className="cursor-pointer text-sm font-semibold text-pine-950">Daily routine</summary>
+                  <div className="mt-2">
+                    <RoutineList routine={p.routine} />
+                  </div>
+                </details>
+              ) : null}
               {p.created_by_name ? (
                 <p className="mt-2 text-xs text-muted">
                   By {p.created_by_name} ({ROLE_LABELS[p.created_by_role] ?? p.created_by_role})
@@ -117,6 +138,11 @@ export default function Prescriptions({ person, isSelf }) {
                   <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'edit', prescription: p })}>
                     <Pencil className="size-4" aria-hidden="true" /> Edit
                   </button>
+                  {'routine' in p ? (
+                    <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'routine', prescription: p })}>
+                      <ListChecks className="size-4" aria-hidden="true" /> Edit routine
+                    </button>
+                  ) : null}
                   <button type="button" className="btn-secondary" onClick={() => setDialog({ type: 'edit', copyOf: p })}>
                     <Copy className="size-4" aria-hidden="true" /> Copy to new
                   </button>
@@ -141,8 +167,11 @@ export default function Prescriptions({ person, isSelf }) {
           copyOf={dialog.copyOf}
           lastLevel={data?.list[0]?.price_level}
           onClose={close}
-          onSaved={done}
+          onSaved={planSaved}
         />
+      ) : null}
+      {dialog?.type === 'routine' ? (
+        <RoutineEditor plan={dialog.prescription} startFrom={dialog.startFrom} onClose={close} onSaved={done} />
       ) : null}
       {dialog?.type === 'delete' ? (
         <ConfirmDelete

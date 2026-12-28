@@ -16,6 +16,7 @@ import {
   ReadingDialog,
 } from '../components/NewUserDialogs'
 import AttendanceHistory from '../components/AttendanceHistory'
+import FoodHistory from '../components/FoodHistory'
 import Prescriptions from '../components/Prescriptions'
 import RoleBadge from '../components/RoleBadge'
 import { useAuth } from '../context/useAuth'
@@ -188,6 +189,8 @@ export default function PersonProgress({ backTo, backLabel }) {
           </section>
 
           <Prescriptions person={person} isSelf={isSelf} />
+
+          <FoodHistory person={person} />
 
           <AttendanceHistory person={person} />
 

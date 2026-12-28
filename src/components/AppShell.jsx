@@ -10,6 +10,7 @@ import { displayName } from '../lib/roles'
 const NAV = [
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/attendance', label: 'Attendance', roles: ['coach', 'super_admin'] },
+  { to: '/food', label: 'Food', roles: ['coach', 'super_admin'] },
   { to: '/new-users', label: 'New Users', roles: ['coach', 'super_admin'] },
   { to: '/readings', label: 'Readings', roles: ['associate', 'coach', 'super_admin'] },
   { to: '/my-progress', label: 'My progress' },

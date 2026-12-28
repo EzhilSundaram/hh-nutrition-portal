@@ -28,11 +28,11 @@ await db.exec(`
   create policy "old open rule" on public.profiles for select using (true);
 `)
 
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql', '0010_attendance.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql', '0010_attendance.sql', '0011_food_tracking.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 // run twice to prove re-runnable
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql', '0010_attendance.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql', '0010_attendance.sql', '0011_food_tracking.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 
@@ -351,6 +351,42 @@ await fails('No direct writing', 'coach', `insert into public.daily_checkins(pro
 await mark('coach', bina, '2026-01-06', null)
 check('A mark can be removed', (await ownDays('bina')).length, 1)
 await fails('Logged-out visitors get nothing', null, 'select * from public.attendance_sheet($1)', ['2026-01-05'])
+
+// --- Daily routine and food tracking (0011) ---
+const [{ id: foodPlan }] = await as('coach', 'select id from public.prescriptions where profile_id = $1', [bina])
+const ROUTINE = 'select public.save_routine($1, $2)'
+const routine = { 2: { on: false }, 3: { note: ' With 300 ml water ', products: [{ id: shake, name: 'Fake name' }] }, 13: { litres: 3 } }
+await as('coach', ROUTINE, [foodPlan, JSON.stringify(routine)])
+const [{ routine: saved }] = await as('bina', 'select routine from public.prescriptions')
+check('Member sees the routine, with real product names', [saved[3], saved[2].on, saved[1].on, saved[13].litres, Object.keys(saved).length],
+  [{ on: true, note: 'With 300 ml water', litres: null, products: [{ id: shake, name: 'Shake' }] }, false, true, 3, 13])
+check('Saving the routine leaves the products alone', await lines('bina'), [{ name: 'Tea', qty: 1, price: 40, vp: 7.8 }])
+await fails('NU cannot change the routine', 'bina', ROUTINE, [foodPlan, '{}'])
+await fails('Counsellor cannot change the routine', 'coach2', ROUTINE, [foodPlan, '{}'])
+await fails('Impossible water goal refused', 'coach', ROUTINE, [foodPlan, '{"13":{"litres":40}}'])
+const FOOD = 'select public.mark_food($1, $2, $3, $4, $5)'
+const food = (who, target, day, steps, done, l = null) => as(who, FOOD, [target, day, steps, done, l])
+const foodDays = (who) => as(who, 'select day::text, steps, water_l::float8 w from public.daily_food where profile_id = auth.uid() order by day')
+await food('coach', bina, '2026-12-28', [1, 3], true)
+await food('admin', bina, '2026-12-28', [7], false)
+await food('coach', bina, '2026-12-28', [13], true, 2.5)
+await food('coach', bina, '2026-12-28', [3], null)
+check('Marks from two people add up; one can be cleared', await foodDays('bina'), [{ day: '2026-12-28', steps: { 1: true, 7: false, 13: true }, w: 2.5 }])
+const foodSheet = (who, day, id) => as(who, 'select plan_id, steps, water_l::float8 w from public.food_sheet($1) where id = $2', [day, id])
+check('Day sheet shows the plan in use and its marks', await foodSheet('coach', '2026-12-28', bina), [{ plan_id: foodPlan, steps: { 1: true, 7: false, 13: true }, w: 2.5 }])
+check('No plan before it starts', await foodSheet('coach', '2026-12-27', bina), [{ plan_id: null, steps: {}, w: null }])
+check('The sheet lists only people you can see', (await foodSheet('coach', '2026-12-28', ids.coach2)).length, 0)
+await food('coach', bina, '2026-12-28', [1, 7, 13], null)
+check('Clearing every mark removes the day', (await foodDays('bina')).length, 0)
+await food('coach', bina, '2026-12-28', [1], true)
+await fails('NU cannot mark their own food', 'bina', FOOD, [bina, '2026-12-28', [1], true, null])
+await fails('Associate cannot mark food', 's1', FOOD, [ids.p1, '2026-12-28', [1], true, null])
+await fails('Coach cannot mark another team', 'coach', FOOD, [ids.coach2, '2026-12-28', [1], true, null])
+await fails('Future food refused', 'admin', FOOD, [bina, '2999-01-01', [1], true, null])
+await fails('Unknown step refused', 'coach', FOOD, [bina, '2026-12-28', [14], true, null])
+await fails('Impossible water refused', 'coach', FOOD, [bina, '2026-12-28', [13], true, 40])
+await fails('No direct food writing', 'coach', `insert into public.daily_food(profile_id, day) values ($1, '2026-12-20')`, [bina])
+await fails('Logged-out visitors get no food sheet', null, 'select * from public.food_sheet($1)', ['2026-12-28'])
 
 await db.query(`select set_config('request.jwt.claim.sub', '', false)`) // as the server
 await db.query('delete from public.prospects where logged_by_id = $1', [ids.coach2])
