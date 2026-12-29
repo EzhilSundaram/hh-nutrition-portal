@@ -6,6 +6,8 @@
 --   * The people met there are saved in `prospects` (References), so the
 --     duplicate-number check, follow-up notes and "becomes a New User" all apply.
 --     Body parameters measured on the day are kept with the contact.
+--   * Several coaches can share one activity. All of them see its contacts, and
+--     each contact belongs to one coach, who calls them and becomes their referrer.
 --   * When a contact becomes a New User, those parameters become their first reading.
 --
 -- No data is changed or deleted. Run after 0011. Safe to run more than once.
@@ -59,6 +61,56 @@ drop trigger if exists activities_stamp on public.activities;
 create trigger activities_stamp before insert or update on public.activities
   for each row execute function public.stamp_activity();
 
+-- The coaches at an activity, always including the one who made it. Names are kept
+-- here because coaches from different teams can't open each other's profiles.
+create table if not exists public.activity_coaches (
+  activity_id uuid not null references public.activities (id) on delete cascade,
+  coach_id    uuid not null references public.profiles (id) on delete cascade,
+  coach_name  text,
+  primary key (activity_id, coach_id)
+);
+create index if not exists activity_coaches_coach_idx on public.activity_coaches (coach_id);
+
+create or replace function public.add_activity_owner()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  insert into public.activity_coaches (activity_id, coach_id, coach_name)
+  select new.id, p.id, p.full_name from public.profiles p where p.id = new.created_by_id
+  on conflict do nothing;
+  return null;
+end $$;
+drop trigger if exists activities_add_owner on public.activities;
+create trigger activities_add_owner after insert on public.activities
+  for each row execute function public.add_activity_owner();
+insert into public.activity_coaches (activity_id, coach_id, coach_name)
+select a.id, p.id, p.full_name from public.activities a join public.profiles p on p.id = a.created_by_id
+on conflict do nothing;
+
+-- Is this person (by default, the signed-in one) one of the coaches at the activity?
+create or replace function public.on_activity_team(p_activity uuid, p_coach uuid default auth.uid())
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.activity_coaches t join public.profiles p on p.id = t.coach_id
+    where t.activity_id = p_activity and t.coach_id = p_coach and p.role in ('coach', 'super_admin'))
+$$;
+
+-- You see an activity if you, or someone in your tree, was one of its coaches.
+create or replace function public.can_see_activity(p_activity uuid)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.activity_coaches t
+    where t.activity_id = p_activity and public.can_see_prospects_of(t.coach_id))
+$$;
+
 -- ---------------------------------------------------------------------
 -- prospects: where they were met, and what was measured
 -- ---------------------------------------------------------------------
@@ -103,15 +155,15 @@ begin
     select * into v_old from public.prospects where id = p_id;
     if v_old.id is null or v_old.activity_id is null
        or not (v_old.logged_by_id = auth.uid() or public.is_super_admin()) then
-      raise exception 'Only the coach who added this contact can change it.' using errcode = '42501';
+      raise exception 'Only the coach who has this contact can change it.' using errcode = '42501';
     end if;
     if v_old.status = 'Converted' then
       raise exception 'This person is already a member. Change their details on their own page.';
     end if;
   else
     select * into v_act from public.activities where id = p_activity;
-    if v_act.id is null or not (v_act.created_by_id = auth.uid() or public.is_super_admin()) then
-      raise exception 'Only the coach who made this activity can add contacts to it.' using errcode = '42501';
+    if v_act.id is null or not (public.on_activity_team(v_act.id) or public.is_super_admin()) then
+      raise exception 'Only the coaches at this activity can add contacts to it.' using errcode = '42501';
     end if;
   end if;
   if v_name is null then raise exception 'Name is required.'; end if;
@@ -133,11 +185,11 @@ begin
     bmr_kcal integer, body_age integer, tsf_pct numeric, muscle_pct numeric);
 
   if p_id is null then
-    -- The activity's coach stays the owner, even when a Super Admin adds the contact.
+    -- It belongs to the coach who adds it. A Super Admin who wasn't there adds it for the activity's maker.
     insert into public.prospects (full_name, mobile, acquisition_method, activity_id, logged_by_id, next_follow_up_date)
     values (v_name, v_mobile,
             case v_act.kind when 'Camp' then 'Wellness Camp' when 'Afresh/Shake Party' then 'Afresh Party' else 'Invitation' end,
-            v_act.id, v_act.created_by_id, v_act.held_on + 1)
+            v_act.id, case when public.on_activity_team(v_act.id) then auth.uid() else v_act.created_by_id end, v_act.held_on + 1)
     returning id into v_id;
   end if;
   update public.prospects
@@ -146,6 +198,103 @@ begin
       bmr_kcal = m.bmr_kcal, body_age = m.body_age, tsf_pct = m.tsf_pct, muscle_pct = m.muscle_pct
   where id = v_id;
   return v_id;
+end $$;
+
+-- Saves an activity together with its coaches, so one can't be saved without the other.
+create or replace function public.save_activity(p_id uuid, p jsonb, p_coaches uuid[])
+returns uuid
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_id    uuid := p_id;
+  v_owner uuid := auth.uid();
+  v_name  text;
+begin
+  if coalesce(public.my_role(), '') not in ('coach', 'super_admin') then
+    raise exception 'Only a Coach or Super Admin can save activities.' using errcode = '42501';
+  end if;
+  if exists (select 1 from unnest(p_coaches) c(id)
+             where not exists (select 1 from public.profiles p where p.id = c.id and p.role in ('coach', 'super_admin'))) then
+    raise exception 'Only Coaches and Super Admins can share an activity.';
+  end if;
+  if p_id is null then
+    insert into public.activities (kind, held_on, place, host_id, created_by_id)
+    values (p ->> 'kind', (p ->> 'held_on')::date, p ->> 'place', nullif(p ->> 'host_id', '')::uuid, v_owner)
+    returning id into v_id;
+  else
+    select created_by_id into v_owner from public.activities where id = p_id;
+    if v_owner is null or not (v_owner = auth.uid() or public.is_super_admin()) then
+      raise exception 'Only the coach who made this activity can change it.' using errcode = '42501';
+    end if;
+    update public.activities
+    set kind = p ->> 'kind', held_on = (p ->> 'held_on')::date, place = p ->> 'place',
+        host_id = nullif(p ->> 'host_id', '')::uuid
+    where id = p_id;
+  end if;
+
+  select t.coach_name into v_name from public.activity_coaches t
+  where t.activity_id = v_id and t.coach_id <> v_owner and t.coach_id <> all (coalesce(p_coaches, '{}'))
+    and exists (select 1 from public.prospects x where x.activity_id = v_id and x.logged_by_id = t.coach_id and x.status <> 'Converted')
+  limit 1;
+  if found then
+    raise exception '% still has contacts from this activity. Give them to another coach first.', coalesce(v_name, 'That coach');
+  end if;
+  delete from public.activity_coaches t
+  where t.activity_id = v_id and t.coach_id <> v_owner and t.coach_id <> all (coalesce(p_coaches, '{}'));
+  insert into public.activity_coaches (activity_id, coach_id, coach_name)
+  select v_id, p.id, p.full_name from public.profiles p where p.id = any (p_coaches)
+  on conflict do nothing;
+  return v_id;
+end $$;
+
+-- Gives a contact to another coach at the same activity. The coach who has the
+-- contact, the one who made the activity, or a Super Admin can do this.
+create or replace function public.give_contact(p_id uuid, p_coach uuid)
+returns void
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_old public.prospects;
+begin
+  select * into v_old from public.prospects where id = p_id;
+  if v_old.activity_id is null or not (
+       public.is_super_admin()
+       or (public.on_activity_team(v_old.activity_id)
+           and (v_old.logged_by_id = auth.uid()
+                or exists (select 1 from public.activities a where a.id = v_old.activity_id and a.created_by_id = auth.uid())))) then
+    raise exception 'Only the coach who has this contact, or who made the activity, can give it to someone else.' using errcode = '42501';
+  end if;
+  if v_old.status = 'Converted' then
+    raise exception 'This person has already joined the club.';
+  end if;
+  if not public.on_activity_team(v_old.activity_id, p_coach) then
+    raise exception 'Choose a coach who was at this activity.';
+  end if;
+  -- Read by guard_prospect_changes, for this one change only.
+  perform set_config('app.giving_contact', p_id::text, true);
+  update public.prospects set logged_by_id = p_coach where id = p_id;
+  perform set_config('app.giving_contact', '', true);
+end $$;
+
+-- Same as in 0002, except that give_contact may change the owner.
+create or replace function public.guard_prospect_changes()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if auth.uid() is not null and not public.is_super_admin() then
+    if (new.logged_by_id is distinct from old.logged_by_id
+        and coalesce(current_setting('app.giving_contact', true), '') <> old.id::text)
+       or new.activity_id is distinct from old.activity_id
+       or new.converted_profile_id is distinct from old.converted_profile_id then
+      raise exception 'Only a Super Admin can reassign or convert a Reference.'
+        using errcode = '42501';
+    end if;
+  end if;
+  return new;
 end $$;
 
 -- After a call the old follow-up date is finished: it becomes the new date, or blank.
@@ -198,9 +347,17 @@ grant select, delete on public.activities to authenticated;
 grant insert (kind, held_on, place, host_id), update (kind, held_on, place, host_id) on public.activities to authenticated;
 grant all on public.activities to service_role;
 
+alter table public.activity_coaches enable row level security;
+revoke all on public.activity_coaches from anon, authenticated;
+grant select on public.activity_coaches to authenticated;   -- changed only through save_activity
+grant all on public.activity_coaches to service_role;
+drop policy if exists "activity coaches: see them if you can see the activity" on public.activity_coaches;
+create policy "activity coaches: see them if you can see the activity"
+  on public.activity_coaches for select to authenticated using (public.can_see_activity(activity_id));
+
 drop policy if exists "activities: see your own, your tree's, or all if Super Admin" on public.activities;
 create policy "activities: see your own, your tree's, or all if Super Admin"
-  on public.activities for select to authenticated using (public.can_see_prospects_of(created_by_id));
+  on public.activities for select to authenticated using (public.can_see_prospects_of(created_by_id) or public.can_see_activity(id));
 drop policy if exists "activities: Coaches and Super Admins add their own" on public.activities;
 create policy "activities: Coaches and Super Admins add their own"
   on public.activities for insert to authenticated
@@ -220,9 +377,24 @@ create policy "prospects: Coaches delete their own activity contacts"
   on public.prospects for delete to authenticated
   using (logged_by_id = auth.uid() and activity_id is not null and status <> 'Converted' and public.my_role() = 'coach');
 
-revoke execute on function public.save_contact(uuid, uuid, jsonb) from public, anon;
-grant execute on function public.save_contact(uuid, uuid, jsonb) to authenticated, service_role;
+drop policy if exists "prospects: coaches at an activity see all its contacts" on public.prospects;
+create policy "prospects: coaches at an activity see all its contacts"
+  on public.prospects for select to authenticated
+  using (activity_id is not null and public.on_activity_team(activity_id));
+-- Seeing a shared contact isn't enough to log a call: it must be yours, or your tree's.
+drop policy if exists "follow_ups: add notes to References you can see" on public.follow_ups;
+create policy "follow_ups: add notes to References you can see"
+  on public.follow_ups for insert to authenticated
+  with check (
+    author_id = auth.uid()
+    and exists (select 1 from public.prospects p where p.id = prospect_id and public.can_see_prospects_of(p.logged_by_id))
+  );
+
+revoke execute on function public.save_contact(uuid, uuid, jsonb), public.save_activity(uuid, jsonb, uuid[]),
+  public.give_contact(uuid, uuid), public.on_activity_team(uuid, uuid), public.can_see_activity(uuid) from public, anon;
+grant execute on function public.save_contact(uuid, uuid, jsonb), public.save_activity(uuid, jsonb, uuid[]),
+  public.give_contact(uuid, uuid), public.on_activity_team(uuid, uuid), public.can_see_activity(uuid) to authenticated, service_role;
 
 notify pgrst, 'reload schema';
 
-select 'Ready: activities, contacts and follow-ups.' as result;
+select 'Ready: shared activities, contacts and follow-ups.' as result;

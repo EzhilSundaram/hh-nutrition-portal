@@ -3,10 +3,11 @@ import Modal from './Modal'
 import { Alert, Field } from './FormControls'
 import { Buttons, ConfirmDelete, ReadingFields, Select, TextArea, TextInput } from './NewUserDialogs'
 import VoiceFill from './VoiceFill'
+import { useAuth } from '../context/useAuth'
 import { deleteActivity, deleteContact, logCall, saveActivity, saveContact } from '../lib/activities'
 import { ACTIVITY_KINDS, kindOf, measuresFor } from '../lib/activity-rules'
 import { parseLoginId } from '../lib/login-id'
-import { formatDay, listPeople, parseReading, today } from '../lib/new-users'
+import { formatDay, listCounsellors, listPeople, parseReading, today } from '../lib/new-users'
 import { ROLE_LABELS } from '../lib/roles'
 
 /** Runs a save, keeping the dialog open with the reason if it fails. */
@@ -28,6 +29,10 @@ function useSave(onSaved) {
 }
 
 export function ActivityDialog({ activity, onClose, onSaved }) {
+  const { user } = useAuth()
+  const makerId = activity?.created_by_id ?? user.id
+  const [team, setTeam] = useState(() => activity?.team.map((t) => t.coach_id).filter((id) => id !== makerId) ?? [])
+  const [coaches, setCoaches] = useState(null)
   const [values, setValues] = useState({
     kind: activity?.kind ?? '',
     held_on: activity?.held_on ?? today(),
@@ -42,6 +47,16 @@ export function ActivityDialog({ activity, onClose, onSaved }) {
     setValues((v) => ({ ...v, [field]: event.target.value }))
     setErrors((e) => ({ ...e, [field]: undefined }))
   }
+
+  useEffect(() => {
+    let active = true
+    listCounsellors()
+      .then((rows) => active && setCoaches(rows.filter((c) => c.role !== 'associate' && c.id !== makerId)))
+      .catch((err) => active && setError(err.message))
+    return () => {
+      active = false
+    }
+  }, [makerId, setError])
 
   const isParty = Boolean(kind?.party)
   useEffect(() => {
@@ -65,7 +80,7 @@ export function ActivityDialog({ activity, onClose, onSaved }) {
     if (isParty && !values.host_id && !(activity?.host_name && !activity.host_id)) next.host_id = 'Choose whose house it is at.'
     setErrors(next)
     if (Object.keys(next).length) return
-    void save(() => saveActivity(activity?.id, values), 'Activity saved.')
+    void save(() => saveActivity(activity?.id, values, team), 'Activity saved.')
   }
 
   return (
@@ -91,6 +106,24 @@ export function ActivityDialog({ activity, onClose, onSaved }) {
           ) : null}
           <TextInput id="act-place" label="Place · இடம்" maxLength={200} autoComplete="off" placeholder="Area or landmark" value={values.place} onChange={update('place')} />
         </div>
+        <fieldset>
+          <legend className="text-sm font-medium text-ink">Other coaches with you · உடன் இருந்த கோச்</legend>
+          <p className="mt-0.5 text-xs text-muted">They can add contacts to this activity, and you can share the numbers with them.</p>
+          {coaches?.length === 0 ? <p className="mt-2 text-sm text-muted">There are no other coaches yet.</p> : null}
+          <div className="mt-2 flex max-h-48 flex-wrap gap-2 overflow-y-auto p-0.5">
+            {coaches?.map((c) => (
+              <label key={c.id} className="inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm ring-1 ring-pine-950/15 has-checked:bg-pine-100 has-checked:ring-pine-700/40">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-pine-800"
+                  checked={team.includes(c.id)}
+                  onChange={(e) => setTeam((ids) => (e.target.checked ? [...ids, c.id] : ids.filter((id) => id !== c.id)))}
+                />
+                {c.full_name || 'Unnamed'}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         {error ? <Alert>{error}</Alert> : null}
         <Buttons saving={saving} label="Save activity" busyLabel="Saving…" onClose={onClose} />
       </form>

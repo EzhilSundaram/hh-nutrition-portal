@@ -4,13 +4,12 @@ import { ChevronRight, LoaderCircle, Plus } from 'lucide-react'
 import { ActivityDialog } from '../components/ActivityDialogs'
 import AppShell from '../components/AppShell'
 import { Alert } from '../components/FormControls'
-import { useAuth } from '../context/useAuth'
 import { listActivities } from '../lib/activities'
+import { teamNames } from '../lib/activity-rules'
 import { formatDay } from '../lib/new-users'
 
 /** Every outing the signed-in leader can see, newest first. */
 export default function Activities() {
-  const { user } = useAuth()
   const navigate = useNavigate()
   const [activities, setActivities] = useState(null)
   const [error, setError] = useState('')
@@ -55,7 +54,7 @@ export default function Activities() {
                   <span className="min-w-0 flex-1">
                     <span className="font-semibold text-pine-950">{a.kind}</span>
                     <span className="mt-0.5 block text-xs text-muted">
-                      {[formatDay(a.held_on), a.host_name && `At ${a.host_name}'s house`, a.place, a.created_by_id !== user.id && a.coach?.full_name && `By ${a.coach.full_name}`].filter(Boolean).join(' · ')}
+                      {[formatDay(a.held_on), a.host_name && `At ${a.host_name}'s house`, a.place, teamNames(a)].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                   <span className="text-right text-xs text-muted">
@@ -71,7 +70,7 @@ export default function Activities() {
           })}
         </ul>
       </section>
-      {adding ? <ActivityDialog onClose={() => setAdding(false)} onSaved={(_, row) => navigate(`/activities/${row.id}`)} /> : null}
+      {adding ? <ActivityDialog onClose={() => setAdding(false)} onSaved={(_, id) => navigate(`/activities/${id}`)} /> : null}
     </AppShell>
   )
 }

@@ -16,7 +16,7 @@ All files are safe to run again, but if you re-run `0002`, `0005` or `0007`, re-
 | `0009_products_and_prescriptions.sql` | Product master and prescriptions. The version with your prices is `supabase/private/0009_with_my_products.sql`, kept off GitHub |
 | `0010_attendance.sql` | Daily attendance (club or home) with weight |
 | `0011_food_tracking.sql` | 13-step daily routine on each wellness plan, marked done or missed per day |
-| `0012_activities.sql` | Activities (camps, parties, street invites), the contacts met there, and follow-up calls |
+| `0012_activities.sql` | Activities (camps, parties, street invites), the contacts met there, and follow-up calls. Several coaches can share one activity |
 
 ## How to apply them
 

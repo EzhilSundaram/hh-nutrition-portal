@@ -6,7 +6,8 @@ import { Alert } from './FormControls'
 import { NewUserDialog } from './NewUserDialogs'
 import PdfButton from './PdfButton'
 import { useAuth } from '../context/useAuth'
-import { followUpState, hasMeasures, isOpen } from '../lib/activity-rules'
+import { followUpState, hasMeasures, isOpen, ownerName } from '../lib/activity-rules'
+import { giveContact } from '../lib/activities'
 import { formatDay, MEASURES, today } from '../lib/new-users'
 import { exportContact } from '../lib/reports'
 
@@ -31,24 +32,44 @@ const callDay = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numer
 export default function ContactList({ contacts, showActivity = false, onChanged }) {
   const { user, profile } = useAuth()
   const [dialog, setDialog] = useState(null)
-  const [pdfError, setPdfError] = useState('')
+  const [error, setError] = useState('')
+  const [giving, setGiving] = useState('')
   const close = () => setDialog(null)
   const done = (message) => {
     close()
     onChanged(message)
   }
 
+  async function give(contact, coachId) {
+    setGiving(contact.id)
+    setError('')
+    try {
+      await giveContact(contact.id, coachId)
+      const name = contact.activity.team.find((t) => t.coach_id === coachId)?.coach_name || 'the other coach'
+      onChanged(`${contact.full_name} was given to ${name}.`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setGiving('')
+    }
+  }
+
   return (
     <>
-      {pdfError ? (
+      {error ? (
         <div className="p-4">
-          <Alert>{pdfError}</Alert>
+          <Alert>{error}</Alert>
         </div>
       ) : null}
       <ul className="divide-y divide-pine-950/5">
         {contacts.map((c) => {
           const mine = c.logged_by_id === user.id
-          const canEdit = (mine || profile?.role === 'super_admin') && c.status !== 'Converted' && c.activity
+          const isAdmin = profile?.role === 'super_admin'
+          const canEdit = (mine || isAdmin) && c.status !== 'Converted' && c.activity
+          // A teammate's contact is theirs to call. Someone in your own tree has a profile you can read.
+          const canCall = mine || isAdmin || Boolean(c.logger)
+          const onTeam = c.activity?.team.some((t) => t.coach_id === user.id)
+          const canGive = c.activity?.team.length > 1 && c.status !== 'Converted' && (isAdmin || (onTeam && (mine || c.activity.created_by_id === user.id)))
           const due = followUpState(c, today()) === 'due'
           const measured = MEASURES.filter((m) => c[m.key] != null)
           return (
@@ -67,13 +88,32 @@ export default function ContactList({ contacts, showActivity = false, onChanged 
                   c.mobile,
                   showActivity && c.activity && `${c.activity.kind}, ${formatDay(c.activity.held_on)}`,
                   showActivity && c.activity?.place,
-                  !mine && c.logger?.full_name && `Met by ${c.logger.full_name}`,
+                  !mine && !canGive && ownerName(c) && `With ${ownerName(c)}`,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
               </p>
               {measured.length ? (
                 <p className="text-sm text-ink">{measured.map((m) => `${m.label} ${c[m.key]}${m.unit ? ` ${m.unit}` : ''}`).join(' · ')}</p>
+              ) : null}
+              {canGive ? (
+                <label className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                  Follow-up by
+                  <select
+                    className="field w-auto py-1.5 text-xs font-semibold"
+                    value={c.logged_by_id}
+                    disabled={giving === c.id}
+                    onChange={(e) => void give(c, e.target.value)}
+                    aria-label={`Coach who follows up ${c.full_name}`}
+                  >
+                    {c.activity.team.some((t) => t.coach_id === c.logged_by_id) ? null : <option value={c.logged_by_id}>{ownerName(c) ?? 'Another coach'}</option>}
+                    {c.activity.team.map((t) => (
+                      <option key={t.coach_id} value={t.coach_id}>
+                        {t.coach_id === user.id ? `${t.coach_name} (you)` : t.coach_name || 'Unnamed'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               ) : null}
               {c.calls.length ? (
                 <details className="text-sm">
@@ -91,12 +131,12 @@ export default function ContactList({ contacts, showActivity = false, onChanged 
                 </details>
               ) : null}
               <div className="flex flex-wrap gap-2">
-                {isOpen(c) ? (
+                {canCall && isOpen(c) ? (
                   <a className={small} href={`tel:${c.mobile.replace(/[^\d+]/g, '')}`} aria-label={`Call ${c.full_name}`}>
                     <Phone className="size-3.5" aria-hidden="true" /> Call
                   </a>
                 ) : null}
-                {c.status !== 'Converted' ? (
+                {canCall && c.status !== 'Converted' ? (
                   <button type="button" className={small} onClick={() => setDialog({ type: 'call', contact: c })}>
                     <PhoneCall className="size-3.5" aria-hidden="true" /> Log call
                   </button>
@@ -111,7 +151,7 @@ export default function ContactList({ contacts, showActivity = false, onChanged 
                     Open their page
                   </Link>
                 ) : null}
-                {hasMeasures(c) ? <PdfButton className={small} label="PDF" make={() => exportContact(c)} onError={setPdfError} /> : null}
+                {hasMeasures(c) ? <PdfButton className={small} label="PDF" make={() => exportContact(c)} onError={setError} /> : null}
                 {canEdit ? (
                   <>
                     <button type="button" className={small} onClick={() => setDialog({ type: 'edit', contact: c })}>

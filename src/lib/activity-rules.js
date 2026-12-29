@@ -19,6 +19,16 @@ export function measuresFor(kind, contact) {
 }
 export const hasMeasures = (contact) => ENTERED_MEASURES.some((m) => contact[m.key] != null)
 
+/** The coach who has this contact. */
+export const ownerName = (contact) =>
+  contact.activity?.team.find((t) => t.coach_id === contact.logged_by_id)?.coach_name ?? contact.logger?.full_name ?? null
+/** "Priya, Ravi": the coaches at an activity, the one who made it first. */
+export const teamNames = (activity) =>
+  [...activity.team]
+    .sort((a, b) => (b.coach_id === activity.created_by_id) - (a.coach_id === activity.created_by_id) || (a.coach_name ?? '').localeCompare(b.coach_name ?? ''))
+    .map((t) => t.coach_name || 'Unnamed')
+    .join(', ')
+
 const CLOSED = ['Converted', 'Not Interested']
 export const isOpen = (contact) => !CLOSED.includes(contact.status)
 

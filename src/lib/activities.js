@@ -20,7 +20,8 @@ async function one(query) {
   return rows[0]
 }
 
-const ACTIVITY = 'id, kind, held_on, place, host_id, host_name, created_by_id'
+// Coach names come from the activity itself: coaches in different teams can't read each other's profiles.
+const ACTIVITY = 'id, kind, held_on, place, host_id, host_name, created_by_id, team:activity_coaches(coach_id, coach_name)'
 const CONTACT = `id, full_name, mobile, acquisition_method, status, next_follow_up_date, logged_by_id, activity_id, created_at, bmi,
   ${ENTERED_MEASURES.map((m) => m.key).join(', ')},
   logger:profiles!prospects_logged_by_id_fkey(full_name),
@@ -31,7 +32,7 @@ export const listActivities = () =>
   run(
     supabase
       .from('activities')
-      .select(`${ACTIVITY}, coach:profiles!activities_created_by_id_fkey(full_name), contacts:prospects(status)`)
+      .select(`${ACTIVITY}, contacts:prospects(status)`)
       .order('held_on', { ascending: false })
       .order('created_at', { ascending: false }),
   )
@@ -44,7 +45,7 @@ const newestCallFirst = (rows) => {
 /** One activity with its contacts, or null if not found or not visible. */
 export async function getActivity(id) {
   const [activity, contacts] = await Promise.all([
-    run(supabase.from('activities').select(`${ACTIVITY}, coach:profiles!activities_created_by_id_fkey(full_name)`).eq('id', id).maybeSingle()),
+    run(supabase.from('activities').select(ACTIVITY).eq('id', id).maybeSingle()),
     run(supabase.from('prospects').select(CONTACT).eq('activity_id', id).order('created_at', { ascending: false })),
   ])
   return activity && { ...activity, contacts: newestCallFirst(contacts).map((c) => ({ ...c, activity })) }
@@ -56,15 +57,15 @@ export const listContacts = async () =>
     await run(supabase.from('prospects').select(`${CONTACT}, activity:activities(${ACTIVITY})`).order('created_at', { ascending: false })),
   )
 
-export function saveActivity(id, { kind, held_on, place, host_id }) {
-  const row = { kind, held_on, place: place.trim() || null, host_id: host_id || null }
-  const table = supabase.from('activities')
-  return one((id ? table.update(row).eq('id', id) : table.insert(row)).select('id'))
-}
+/** Saves the activity and who shared it. Returns its id. */
+export const saveActivity = (id, details, coachIds) => run(supabase.rpc('save_activity', { p_id: id ?? null, p: details, p_coaches: coachIds }))
 export const deleteActivity = (id) => one(supabase.from('activities').delete().eq('id', id).select('id'))
 
 export const saveContact = (id, activityId, values) => run(supabase.rpc('save_contact', { p_id: id ?? null, p_activity: activityId, p: values }))
 export const deleteContact = (id) => one(supabase.from('prospects').delete().eq('id', id).select('id'))
+
+/** Hands a contact to another coach at the same activity, who then calls them. */
+export const giveContact = (id, coachId) => run(supabase.rpc('give_contact', { p_id: id, p_coach: coachId }))
 
 /** Logs a call. An empty status keeps the one they have. */
 export const logCall = (contactId, { note, status, next }) =>

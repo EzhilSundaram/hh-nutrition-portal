@@ -3,6 +3,7 @@ import { LoaderCircle, Search } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import ContactList from '../components/ContactList'
 import { Alert } from '../components/FormControls'
+import { useAuth } from '../context/useAuth'
 import { listContacts } from '../lib/activities'
 import { followUpState } from '../lib/activity-rules'
 import { today } from '../lib/new-users'
@@ -16,7 +17,9 @@ const TABS = [
 
 /** Who to call: everyone met at an activity, sorted by when their next call is due. */
 export default function FollowUps() {
+  const { user } = useAuth()
   const [contacts, setContacts] = useState(null)
+  const [mineOnly, setMineOnly] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [tab, setTab] = useState('due')
@@ -40,14 +43,14 @@ export default function FollowUps() {
   const groups = useMemo(() => {
     const day = today()
     const result = { due: [], upcoming: [], undated: [], closed: [] }
-    for (const c of contacts ?? []) result[followUpState(c, day)].push(c)
+    for (const c of contacts ?? []) if (!mineOnly || c.logged_by_id === user.id) result[followUpState(c, day)].push(c)
     const byDate = (a, b) => a.next_follow_up_date.localeCompare(b.next_follow_up_date)
     result.due.sort(byDate)
     result.upcoming.sort(byDate)
     return result
-  }, [contacts])
+  }, [contacts, mineOnly, user.id])
 
-  // A search looks through everyone, whichever group is open.
+  // A search looks through everyone you can see, whichever group is open.
   const q = query.trim().toLowerCase()
   const digits = q.replace(/\D/g, '')
   const visible = q
@@ -82,7 +85,11 @@ export default function FollowUps() {
               </button>
             ))}
           </div>
-          <label className="relative sm:ml-auto sm:w-72">
+          <select className="field sm:ml-auto sm:w-40" aria-label="Whose contacts" value={mineOnly ? 'mine' : 'all'} onChange={(e) => setMineOnly(e.target.value === 'mine')}>
+            <option value="mine">My contacts</option>
+            <option value="all">Everyone's</option>
+          </select>
+          <label className="relative sm:w-64">
             <span className="sr-only">Search contacts</span>
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
             <input type="search" className="field pl-9" placeholder="Search name or phone" value={query} onChange={(e) => setQuery(e.target.value)} />

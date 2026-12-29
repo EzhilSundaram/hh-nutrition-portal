@@ -1,3 +1,4 @@
+import { ownerName } from './activity-rules'
 import { change, MEASURES, summarise } from './measures'
 import { ageFrom, formatDay, today } from './new-users'
 import { exportPdf } from './pdf'
@@ -68,7 +69,8 @@ export function exportContact(contact) {
         MEASURES.filter((m) => contact[m.key] != null).map((m) => ({ label: m.label, value: withUnit(contact[m.key], m.unit) })),
         3,
       )
-      if (contact.logger?.full_name) r.text(`Your coach: ${contact.logger.full_name}`, { gap: 4 })
+      const coach = ownerName(contact)
+      if (coach) r.text(`Your coach: ${coach}`, { gap: 4 })
       r.text('Visit H&H Nutrition Center to talk about your results and track your progress.')
     },
   })
