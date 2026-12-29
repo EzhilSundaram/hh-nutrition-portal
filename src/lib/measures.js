@@ -14,3 +14,19 @@ export const MEASURES = [
   { key: 'muscle_pct', label: 'Muscle', ta: 'தசை', unit: '%', min: 1, max: 80, step: 0.1 },
 ]
 export const ENTERED_MEASURES = MEASURES.filter((m) => !m.calculated)
+
+/** Difference from an earlier value, e.g. "+1.2" or "−2", or null if either is missing. */
+export function change(now, before) {
+  if (now == null || before == null) return null
+  const diff = Math.round((now - before) * 10) / 10
+  if (diff === 0) return 'No change'
+  return `${diff > 0 ? '+' : '−'}${Math.abs(diff)}`
+}
+
+/** First and latest recorded value of each measure (readings newest first), even if some readings skipped it. */
+export function summarise(readings) {
+  return MEASURES.map((m) => {
+    const taken = readings.filter((r) => r[m.key] != null)
+    return { ...m, latest: taken[0]?.[m.key], first: taken.at(-1)?.[m.key], count: taken.length }
+  }).filter((m) => m.count > 0)
+}

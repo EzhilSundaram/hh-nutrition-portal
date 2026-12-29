@@ -45,12 +45,13 @@ const READING_LABELS = Object.fromEntries(ENTERED_MEASURES.map((m) => [m.key, `$
 
 const hasErrors = (errors) => Object.values(errors).some(Boolean)
 
-function Buttons({ saving, label, busyLabel, onClose, danger = false, onClick }) {
+export function Buttons({ saving, label, busyLabel, onClose, danger = false, onClick, children }) {
   return (
     <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
       <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>
         Cancel
       </button>
+      {children}
       <button
         type={onClick ? 'button' : 'submit'}
         className={`${danger ? 'btn-danger' : 'btn-primary'} sm:min-w-36`}
@@ -64,7 +65,7 @@ function Buttons({ saving, label, busyLabel, onClose, danger = false, onClick })
   )
 }
 
-function TextInput({ id, label, error, hint, ...props }) {
+export function TextInput({ id, label, error, hint, ...props }) {
   return (
     <Field id={id} label={label} error={error} hint={hint}>
       <input
@@ -78,7 +79,7 @@ function TextInput({ id, label, error, hint, ...props }) {
   )
 }
 
-function Select({ id, label, error, options, ...props }) {
+export function Select({ id, label, error, options, ...props }) {
   return (
     <Field id={id} label={label} error={error}>
       <select
@@ -99,7 +100,7 @@ function Select({ id, label, error, options, ...props }) {
   )
 }
 
-function TextArea({ id, label, error, hint, ...props }) {
+export function TextArea({ id, label, error, hint, ...props }) {
   return (
     <Field id={id} label={label} error={error} hint={hint}>
       <textarea
@@ -155,11 +156,11 @@ function CounsellingFields({ personId, counsellorId, recommendation, onCounsello
 }
 
 /** The body-parameter boxes, with BMI worked out as you type. */
-function ReadingFields({ values, errors, onChange }) {
+export function ReadingFields({ values, errors, onChange, measures = ENTERED_MEASURES }) {
   const bmi = bmiFrom(values.height_cm, values.weight_kg)
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-      {ENTERED_MEASURES.map((m) => (
+      {measures.map((m) => (
         <TextInput
           key={m.key}
           id={`nu-${m.key}`}
@@ -182,12 +183,15 @@ function ReadingFields({ values, errors, onChange }) {
   )
 }
 
-/** Add (no `person`) or edit a New User. Adding also takes the first body reading. */
-export function NewUserDialog({ person, onClose, onSaved }) {
+/**
+ * Add (no `person`) or edit a New User. Adding also takes the first body reading.
+ * `contact` starts the form from someone met at an activity.
+ */
+export function NewUserDialog({ person, contact, onClose, onSaved }) {
   const [values, setValues] = useState({
-    full_name: person?.full_name ?? '',
-    mobile: person?.mobile ?? '',
-    acquisition_method: person?.acquisition_method ?? '',
+    full_name: (person ?? contact)?.full_name ?? '',
+    mobile: (person ?? contact)?.mobile ?? '',
+    acquisition_method: (person ?? contact)?.acquisition_method ?? '',
     profession: person?.profession ?? '',
     date_of_birth: person?.date_of_birth ?? '',
     walked_in_on: person ? (person.walked_in_on ?? '') : today(),
@@ -296,7 +300,8 @@ export function NewUserDialog({ person, onClose, onSaved }) {
           <fieldset className="border-t border-pine-950/10 pt-5">
             <legend className="float-left w-full font-display text-xl font-medium text-pine-950">Body parameters</legend>
             <p className="clear-both mb-4 pt-1 text-sm text-muted">
-              Saved as their first reading, on the date they walked in. Leave blank anything you didn't measure.
+              Saved as {contact ? 'a' : 'their first'} reading, on the date they walked in. Leave blank anything you didn't measure.
+              {contact ? ' What you measured at the activity is added to their history by itself.' : ''}
             </p>
             <ReadingFields values={values} errors={errors} onChange={update} />
           </fieldset>

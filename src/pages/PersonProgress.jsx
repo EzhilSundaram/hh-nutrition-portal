@@ -17,20 +17,15 @@ import {
 } from '../components/NewUserDialogs'
 import AttendanceHistory from '../components/AttendanceHistory'
 import FoodHistory from '../components/FoodHistory'
+import PdfButton from '../components/PdfButton'
 import Prescriptions from '../components/Prescriptions'
 import RoleBadge from '../components/RoleBadge'
 import { useAuth } from '../context/useAuth'
 import { ageFrom, formatDay, getPerson, MEASURES } from '../lib/new-users'
+import { change, summarise } from '../lib/measures'
 import { realEmail } from '../lib/login-id'
+import { exportProgress } from '../lib/reports'
 import { ROLE_LABELS } from '../lib/roles'
-
-/** Difference from an earlier value, e.g. "+1.2" or "−2", or null if either is missing. */
-function change(now, before) {
-  if (now == null || before == null) return null
-  const diff = Math.round((now - before) * 10) / 10
-  if (diff === 0) return 'No change'
-  return `${diff > 0 ? '+' : '−'}${Math.abs(diff)}`
-}
 
 const isLeaderRole = (role) => ['super_admin', 'coach', 'associate'].includes(role)
 const withRole = (name, role) => (name ? `${name} (${ROLE_LABELS[role] ?? 'Member'})` : '—')
@@ -47,6 +42,7 @@ export default function PersonProgress({ backTo, backLabel }) {
   const [loadError, setLoadError] = useState('')
   const [notice, setNotice] = useState('')
   const [dialog, setDialog] = useState(null)
+  const [pdfError, setPdfError] = useState('')
 
   const load = useCallback(
     () =>
@@ -84,11 +80,7 @@ export default function PersonProgress({ backTo, backLabel }) {
   const canChooseCounsellor = isAdmin || (person?.can_record && !isSelf)
   const canCounsel = canChooseCounsellor || (isLeader && !isSelf && person?.counselled_by_id === user.id)
   const canNote = isLeader && !isSelf
-  // First and latest recorded value of each measure, even if some readings skipped it.
-  const summary = MEASURES.map((m) => {
-    const taken = readings.filter((r) => r[m.key] != null)
-    return { ...m, latest: taken[0]?.[m.key], first: taken.at(-1)?.[m.key], count: taken.length }
-  }).filter((m) => m.count > 0)
+  const summary = summarise(readings)
   const age = ageFrom(person?.date_of_birth)
 
   return (
@@ -197,12 +189,20 @@ export default function PersonProgress({ backTo, backLabel }) {
           <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-pine-950/10 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-display text-2xl font-medium text-pine-950">Body parameters</h2>
-              {canEdit ? (
-                <button type="button" className="btn-primary" onClick={() => setDialog({ type: 'reading' })}>
-                  <Plus className="size-4" aria-hidden="true" /> Add reading
-                </button>
-              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {readings.length ? <PdfButton make={() => exportProgress(person)} onError={setPdfError} /> : null}
+                {canEdit ? (
+                  <button type="button" className="btn-primary" onClick={() => setDialog({ type: 'reading' })}>
+                    <Plus className="size-4" aria-hidden="true" /> Add reading
+                  </button>
+                ) : null}
+              </div>
             </div>
+            {pdfError ? (
+              <div className="mt-3">
+                <Alert>{pdfError}</Alert>
+              </div>
+            ) : null}
 
             {readings.length === 0 ? (
               <p className="py-10 text-center text-sm text-muted">No readings yet.</p>

@@ -1,9 +1,12 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import FullScreenLoader from './components/FullScreenLoader'
 import { useAuth } from './context/useAuth'
+import Activities from './pages/Activities'
+import ActivityDetail from './pages/ActivityDetail'
 import Attendance from './pages/Attendance'
 import Dashboard from './pages/Dashboard'
 import FoodTracking from './pages/FoodTracking'
+import FollowUps from './pages/FollowUps'
 import ForgotPassword from './pages/ForgotPassword'
 import Login from './pages/Login'
 import Members from './pages/Members'
@@ -64,6 +67,30 @@ export default function App() {
         element={
           <RequireAuth roles={['coach', 'super_admin']}>
             <FoodTracking />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/activities"
+        element={
+          <RequireAuth roles={['coach', 'super_admin']}>
+            <Activities />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/activities/:id"
+        element={
+          <RequireAuth roles={['coach', 'super_admin']}>
+            <ActivityDetail />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/follow-ups"
+        element={
+          <RequireAuth roles={['coach', 'super_admin']}>
+            <FollowUps />
           </RequireAuth>
         }
       />

@@ -28,7 +28,8 @@ async function loadProfiles(admin) {
 }
 
 async function countRows(admin, table, column, id) {
-  const { count, error } = await admin.from(table).select('id', { count: 'exact', head: true }).eq(column, id)
+  const { count, error, status } = await admin.from(table).select('id', { count: 'exact', head: true }).eq(column, id)
+  if (status === 404) return 0 // the table's SQL file hasn't been run yet
   if (error) throw new HttpError(500, `Could not check ${table}: ${error.message}`)
   return count ?? 0
 }
@@ -71,15 +72,17 @@ export default async function handler(req, res) {
       const name = profile?.full_name || 'This member'
 
       // Their work stays on record, so it must be reassigned before deleting them.
-      const [references, notes, requested, decided] = await Promise.all([
+      const [references, notes, activities, requested, decided] = await Promise.all([
         countRows(admin, 'prospects', 'logged_by_id', id),
         countRows(admin, 'follow_ups', 'author_id', id),
+        countRows(admin, 'activities', 'created_by_id', id),
         countRows(admin, 'role_change_requests', 'requested_by_id', id),
         countRows(admin, 'role_change_requests', 'decided_by_id', id),
       ])
       const blockers = [
         references && `${references} Reference(s)`,
         notes && `${notes} follow-up note(s)`,
+        activities && `${activities} activity record(s)`,
         requested + decided && `${requested + decided} promotion request(s)`,
       ].filter(Boolean)
       if (blockers.length) {

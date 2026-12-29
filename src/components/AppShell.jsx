@@ -14,6 +14,8 @@ const NAV = [
     items: [
       { to: '/attendance', label: 'Attendance', roles: ['coach', 'super_admin'] },
       { to: '/food', label: 'Food', roles: ['coach', 'super_admin'] },
+      { to: '/activities', label: 'Activities', roles: ['coach', 'super_admin'] },
+      { to: '/follow-ups', label: 'Follow-ups', roles: ['coach', 'super_admin'] },
     ],
   },
   { label: 'Weekly Tracking', items: [{ to: '/readings', label: 'Readings', roles: ['associate', 'coach', 'super_admin'] }] },

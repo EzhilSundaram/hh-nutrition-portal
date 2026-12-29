@@ -28,11 +28,11 @@ await db.exec(`
   create policy "old open rule" on public.profiles for select using (true);
 `)
 
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql', '0010_attendance.sql', '0011_food_tracking.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql', '0010_attendance.sql', '0011_food_tracking.sql', '0012_activities.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 // run twice to prove re-runnable
-for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql', '0010_attendance.sql', '0011_food_tracking.sql']) {
+for (const f of ['0001_core_tables.sql', '0002_visibility_rules.sql', '0003_table_permissions.sql', '0004_unique_member_mobile.sql', '0005_new_users_and_body_history.sql', '0006_new_users_without_email.sql', '0007_counselling_and_notes.sql', '0008_hh_id_and_self_entry.sql', '0009_products_and_prescriptions.sql', '0010_attendance.sql', '0011_food_tracking.sql', '0012_activities.sql']) {
   await db.exec(readFileSync(`${dir}/${f}`, 'utf8'))
 }
 
@@ -387,6 +387,57 @@ await fails('Unknown step refused', 'coach', FOOD, [bina, '2026-12-28', [14], tr
 await fails('Impossible water refused', 'coach', FOOD, [bina, '2026-12-28', [13], true, 40])
 await fails('No direct food writing', 'coach', `insert into public.daily_food(profile_id, day) values ($1, '2026-12-20')`, [bina])
 await fails('Logged-out visitors get no food sheet', null, 'select * from public.food_sheet($1)', ['2026-12-28'])
+
+// Activities, contacts and follow-ups
+const ACT = 'insert into public.activities(kind, held_on, place, host_id) values ($1, $2, $3, $4) returning id, host_name'
+const [camp] = await as('coach', ACT, ['Camp', '2026-12-20', 'Park', null])
+const [party] = await as('coach', ACT, ['Afresh/Shake Party', '2026-12-21', '', ids.p1])
+check('A party keeps its host name', party.host_name, 'p1')
+await fails('A party needs a host', 'coach', ACT, ['Afresh/Shake Party', '2026-12-21', null, null])
+await fails('Host must be someone you can see', 'coach', ACT, ['Afresh/Shake Party', '2026-12-21', null, ids.coach2])
+await fails('Associate cannot add an activity', 's1', ACT, ['Camp', '2026-12-20', null, null])
+await fails('Future activity refused', 'coach', ACT, ['Camp', '2999-01-01', null, null])
+await fails('Cannot add an activity as someone else', 'coach', `insert into public.activities(kind, held_on, created_by_id) values ('Camp', '2026-12-20', $1)`, [ids.coach2])
+check('Other coach cannot see the activity', (await as('coach2', 'select id from public.activities')).length, 0)
+check('Super Admin sees activities', (await as('admin', 'select id from public.activities')).length, 2)
+const CONTACT = 'select public.save_contact($1, $2, $3) id'
+const [{ id: guest }] = await as('coach', CONTACT, [null, camp.id, JSON.stringify({ full_name: ' Camp Guest ', mobile: '94444 00001', height_cm: 160, weight_kg: 64 })])
+const contact = async (who, id) => (await as(who, `select full_name, acquisition_method m, status, next_follow_up_date::text d, bmi::float8, business_interest b from public.prospects where id = $1`, [id]))[0]
+check('Contact saved, follow-up due the next day', await contact('coach', guest),
+  { full_name: 'Camp Guest', m: 'Wellness Camp', status: 'New Lead', d: '2026-12-21', bmi: 25, b: null })
+check('Other coach cannot see the contact', await contact('coach2', guest), undefined)
+await fails('Same number refused', 'coach', CONTACT, [null, party.id, JSON.stringify({ full_name: 'Again', mobile: '+91 9444400001' })])
+await fails('A member number refused', 'coach', CONTACT, [null, camp.id, JSON.stringify({ full_name: 'Again', mobile: '9000000009' })])
+await fails('Impossible weight refused', 'coach', CONTACT, [null, camp.id, JSON.stringify({ full_name: 'Heavy', mobile: '9444400009', weight_kg: 900 })])
+await fails('Another coach cannot add to it', 'coach2', CONTACT, [null, camp.id, JSON.stringify({ full_name: 'X', mobile: '9444400002' })])
+await fails('Another coach cannot change the contact', 'coach2', CONTACT, [guest, null, JSON.stringify({ full_name: 'X', mobile: '9444400001' })])
+const [{ id: extra }] = await as('admin', CONTACT, [null, party.id, JSON.stringify({ full_name: 'Party Guest', mobile: '9444400003' })])
+check('Added by Super Admin, still belongs to the coach',
+  await as('admin', 'select logged_by_id = $2 mine, acquisition_method m from public.prospects where id = $1', [extra, ids.coach]), [{ mine: true, m: 'Afresh Party' }])
+await as('coach', CONTACT, [guest, null, JSON.stringify({ full_name: 'Camp Guest', mobile: '9444400001', height_cm: 160, weight_kg: 65, body_age: 40 })])
+const CALL = 'insert into public.follow_ups(prospect_id, note, status_after, next_follow_up_date) values ($1, $2, $3, $4)'
+await as('coach', CALL, [guest, 'No answer', null, '2026-12-23'])
+check('A call moves the date, keeps the status', [(await contact('coach', guest)).status, (await contact('coach', guest)).d], ['New Lead', '2026-12-23'])
+await as('coach', CALL, [guest, 'Coming tomorrow', 'Contacted', null])
+check('A call with no next date clears it', [(await contact('coach', guest)).status, (await contact('coach', guest)).d], ['Contacted', null])
+await fails('Other coach cannot log a call', 'coach2', CALL, [guest, 'hi', null, null])
+await fails('An activity with contacts cannot be deleted', 'coach', 'delete from public.activities where id = $1', [camp.id])
+check('Other coach deletes nothing', (await as('coach2', 'delete from public.prospects where id = $1 returning id', [extra])).length, 0)
+check('Coach deletes their own contact', (await as('coach', 'delete from public.prospects where id = $1 returning id', [extra])).length, 1)
+check('...then the empty activity', (await as('coach', 'delete from public.activities where id = $1 returning id', [party.id])).length, 1)
+const [{ id: joined }] = await as('coach', 'select public.add_new_user($1, $2) id', [
+  JSON.stringify({ full_name: 'Camp Guest', mobile: '9444400001', walked_in_on: '2026-12-24', booked_program: '3 Days Trial', acquisition_method: 'Wellness Camp' }), JSON.stringify({ height_cm: 160, weight_kg: 64.5 })])
+check('Joining the club keeps the activity reading', await as('coach', 'select measured_on::text d, weight_kg::float8 w, body_age a from public.body_measurements where profile_id = $1 order by 1', [joined]),
+  [{ d: '2026-12-20', w: 65, a: 40 }, { d: '2026-12-24', w: 64.5, a: null }])
+check('...and marks the contact Converted', (await contact('coach', guest)).status, 'Converted')
+await fails('A converted contact is locked', 'coach', CONTACT, [guest, null, JSON.stringify({ full_name: 'X', mobile: '9444400001' })])
+check('A converted contact cannot be deleted', (await as('coach', 'delete from public.prospects where id = $1 returning id', [guest])).length, 0)
+await as('coach', CONTACT, [null, camp.id, JSON.stringify({ full_name: 'Same Day', mobile: '9444400005', weight_kg: 70 })])
+const [{ id: sameDayUser }] = await as('coach', 'select public.add_new_user($1, $2) id', [
+  JSON.stringify({ full_name: 'Same Day', mobile: '9444400005', walked_in_on: '2026-12-20' }), JSON.stringify({ weight_kg: 71 })])
+check('Same-day club reading wins', await as('coach', 'select weight_kg::float8 w from public.body_measurements where profile_id = $1', [sameDayUser]), [{ w: 71 }])
+await as('coach', 'select public.delete_new_user($1)', [joined])
+await as('coach', 'select public.delete_new_user($1)', [sameDayUser])
 
 await db.query(`select set_config('request.jwt.claim.sub', '', false)`) // as the server
 await db.query('delete from public.prospects where logged_by_id = $1', [ids.coach2])
