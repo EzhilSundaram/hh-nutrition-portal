@@ -22,6 +22,16 @@
       "destination": "https://bcarlhizjzzwnzcuhijc.supabase.co/:path*"
     },
     {
+      "source": "/supabase/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "test.hhnutritioncenter.in"
+        }
+      ],
+      "destination": "https://pdvjfadkkfxxncuplcvg.supabase.co/:path*"
+    },
+    {
       "source": "/((?!api/|supabase/).*)",
       "destination": "/index.html"
     }
