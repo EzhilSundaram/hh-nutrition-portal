@@ -88,7 +88,8 @@ If the first statement says "UPDATE 0", the login doesn't exist yet. Create it u
 
 Some Indian internet providers block the `supabase.co` address. The site therefore sends all
 database and login traffic to `app.hhnutritioncenter.in/supabase/…`, and Vercel forwards it to
-Supabase from outside India. This is configured in `vercel.json`. Members never need to reach
+Supabase from outside India. This is configured in `vercel.json`. Each web address
+has its own rule there, so the test site can't reach live data. Members never need to reach
 `supabase.co` themselves.
 
 ## 6. Email links on your own domain

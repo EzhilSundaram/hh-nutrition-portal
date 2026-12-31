@@ -3,6 +3,7 @@ import { LogOut } from 'lucide-react'
 import Brand from './Brand'
 import NavMenu from './NavMenu'
 import RoleBadge from './RoleBadge'
+import TestBanner from './TestBanner'
 import { Alert } from './FormControls'
 import { useAuth } from '../context/useAuth'
 import { displayName } from '../lib/roles'
@@ -63,6 +64,7 @@ export default function AppShell({ children, wide = false }) {
   return (
     <div className="min-h-svh bg-sand-50">
       <header className="sticky top-0 z-20 border-b border-pine-950/10 bg-sand-50/90 backdrop-blur">
+        <TestBanner />
         <div className={`mx-auto flex ${width} flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6`}>
           <div className={longMenu ? 'contents' : 'contents sm:flex sm:items-center sm:gap-6'}>
             <Brand compact />

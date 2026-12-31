@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { realEmail } from '../src/lib/login-id.js'
+import { SITE_URL } from './_lib/admin.js'
 import { HttpError } from './_lib/members.js'
 import { setLoginPassword } from './_lib/new-user-login.js'
 
@@ -12,7 +13,6 @@ import { setLoginPassword } from './_lib/new-user-login.js'
 //   SUPABASE_SERVICE_ROLE_KEY  the Supabase secret key (sb_secret_… or legacy service_role)
 
 const ROLES = ['coach', 'associate', 'pu', 'nu']
-const SITE_URL = 'https://app.hhnutritioncenter.in'
 
 function fail(res, status, error) {
   return res.status(status).json({ error })

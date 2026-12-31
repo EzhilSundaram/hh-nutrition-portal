@@ -1,7 +1,29 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/supabase/:path*", "destination": "https://bcarlhizjzzwnzcuhijc.supabase.co/:path*" },
-    { "source": "/((?!api/|supabase/).*)", "destination": "/index.html" }
+    {
+      "source": "/supabase/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "app.hhnutritioncenter.in"
+        }
+      ],
+      "destination": "https://bcarlhizjzzwnzcuhijc.supabase.co/:path*"
+    },
+    {
+      "source": "/supabase/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "hh-nutrition-portal.vercel.app"
+        }
+      ],
+      "destination": "https://bcarlhizjzzwnzcuhijc.supabase.co/:path*"
+    },
+    {
+      "source": "/((?!api/|supabase/).*)",
+      "destination": "/index.html"
+    }
   ]
 }

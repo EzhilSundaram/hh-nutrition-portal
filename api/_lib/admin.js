@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
+import { siteUrl } from '../../src/lib/site.js'
 import { HttpError } from './members.js'
 
-export const SITE_URL = 'https://app.hhnutritioncenter.in'
+export const SITE_URL = siteUrl(process.env)
 
 /** Supabase client with the secret key. Server only. */
 export function adminClient() {

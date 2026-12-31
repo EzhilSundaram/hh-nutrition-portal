@@ -59,3 +59,8 @@ This runs all the files against a temporary in-memory Postgres database on your 
 (it never touches Supabase). It builds a sample referral tree and checks about 100 scenarios,
 such as "a Coach can't see level 4" and "an NU can't change their own role".
 Run it after any change to the SQL files.
+
+## Test database
+
+`test-data/` makes the separate test database: see [docs/test-site.md](../docs/test-site.md).
+`npm run test:data` checks it in memory.

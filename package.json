@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "test:db": "node supabase/tests/visibility-rules.test.mjs",
     "test:api": "node --test api/_lib/ src/lib/",
-    "test": "npm run test:api && npm run test:db"
+    "test": "npm run test:api && npm run test:db && npm run test:data",
+    "testdb:build": "node supabase/test-data/build.mjs",
+    "test:data": "node supabase/tests/test-data.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
